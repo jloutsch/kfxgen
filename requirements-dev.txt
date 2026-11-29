@@ -59,7 +59,7 @@ uharfbuzz==0.55.0
 # runs outside Calibre's interpreter; without it, the chain exhausts and the
 # error surfaces as "No module named 'calibre'", which reads as "this can only
 # run inside Calibre" and is misleading.
-Pillow==12.3.0
+Pillow==13.0.0
 beautifulsoup4==4.15.0
 
 # Development tools (optional, Python 3.10+ only)
