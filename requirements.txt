@@ -12,12 +12,13 @@
 # requirements-dev.txt, because upstream kfxlib imports it and the tier-2
 # differential decode could not run without it.
 #
+# amazon-ion was removed as unused: kfxgen reads and writes Ion with its own
+# code in plugin/kfxgen/kfxlib_minimal/, and nothing in the repo or the
+# vendored kfxlib imports amazon.ion.
+#
 # The bare issue numbers in this file predate the public repo and refer to
 # its PRIVATE tracker. Written de-linked on purpose: this repo's numbering
 # has now grown past them, so `#103` would auto-link to an unrelated PR here.
-
-# Amazon Ion serialization (KFX foundation)
-amazon-ion==0.13.0
 
 # Font manipulation
 fonttools==4.63.0
