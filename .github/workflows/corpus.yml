@@ -52,7 +52,7 @@ jobs:
       # key includes this file's hash, so editing the id list below builds a
       # fresh corpus instead of restoring a stale one.
       - name: Restore corpus cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: corpus
           key: gutenberg-corpus-v1-${{ hashFiles('.github/workflows/corpus.yml') }}-${{ github.event.inputs.book_count || '20' }}
