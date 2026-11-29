@@ -1,0 +1,20 @@
+# Dependabot version updates. Security-fix PRs are enabled in the repo
+# settings and do not need this file; this file adds routine bump PRs.
+#
+# requirements*.txt pin exactly and are bumped "deliberately, one line at a
+# time" (see the header of each file). Dependabot opens one PR per package,
+# which fits that rule: each bump is a separate PR that CI tests and the
+# maintainer merges or closes.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
