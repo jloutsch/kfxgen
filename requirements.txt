@@ -17,7 +17,7 @@
 # has now grown past them, so `#103` would auto-link to an unrelated PR here.
 
 # Amazon Ion serialization (KFX foundation)
-amazon-ion==0.13.0
+amazon-ion==0.16.0
 
 # Font manipulation
 fonttools==4.63.0
