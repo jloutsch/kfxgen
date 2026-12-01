@@ -406,7 +406,7 @@ def test_a_styled_link_in_an_italic_direction_run_stays_italic(tmp_path):
     # #715: a run layered on others starts from their slant. A superscript
     # link inside <i><span dir> is layered on the span's run, which carries
     # the italic; losing that layer left the italic (`$12`) out of the
-    # link's run, which covers the same characters as the span's.
+    # link's run, which lies inside the span's.
     body = (
         f"<p>R01 {AR} <i><span dir='ltr'>ITALDIR <a href='#t'><sup>SUPLINK</sup>"
         f"</a> tail</span></i> {AR3}</p><p id='t'>R02 target</p>"
