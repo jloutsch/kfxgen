@@ -275,3 +275,100 @@ def test_a_table_of_spacers_under_an_empty_title_is_kept():
 def test_the_title_row_is_the_first_row_with_words(tmp_path, rows, texts):
     blocks = [_table_block(rows), _para("Body.")]
     assert _chapter_texts(tmp_path, blocks, title="Chapter Four") == texts
+
+
+def _html_texts(table_html, title):
+    """The chapter's text chunks for `table_html` and a paragraph after it,
+    built from HTML so the converter puts head, body and foot in order; a
+    `class="b"` element has a background, so it is a box. kfxgen's own
+    heading is marked "H:"."""
+    from lxml import etree
+
+    from kfxgen.converter import extract_blocks_from_html
+    from kfxgen.native_generator import NativeKFXGenerator
+
+    root = etree.fromstring(
+        '<html xmlns="http://www.w3.org/1999/xhtml"><body>'
+        f"{table_html}<p>Text.</p></body></html>"
+    )
+    blocks = extract_blocks_from_html(
+        root,
+        style_resolver=lambda e: (
+            {"background-color": "#eeeeee"} if e.get("class") == "b" else {}
+        ),
+        native_tables=True,
+    )
+    gen = NativeKFXGenerator()
+    gen._resolved_image_refs = set()
+    gen.image_resources = {}
+    chunks = gen._build_chapter_content(
+        [
+            {
+                "title": title,
+                "text": "\n\n".join(b["text"] for b in blocks),
+                "blocks": blocks,
+            }
+        ]
+    )["all_chunks"]
+    return [
+        ("" if "block_style" in c else "H:") + c["text"]
+        for c in chunks
+        if c.get("type") == "text"
+    ]
+
+
+def _tr(*texts):
+    return "<tr>" + "".join(f"<td>{t}</td>" for t in texts) + "</tr>"
+
+
+@pytest.mark.parametrize(
+    ("table_html", "title", "texts"),
+    [
+        # An HTML4 <tfoot> before <tbody>: written last, so the body's title
+        # row prints first.
+        (
+            f"<table><tfoot>{_tr('Footer')}</tfoot><tbody>{_tr('Title')}</tbody></table>",
+            "Title",
+            ["Title", "Footer", "Text."],
+        ),
+        # A <thead> after <tbody>: written first.
+        (
+            f"<table><tbody>{_tr('Body row')}</tbody><thead>{_tr('Title')}</thead></table>",
+            "Title",
+            ["Title", "Body row", "Text."],
+        ),
+        # A title split over a <thead> written first, though last in source.
+        (
+            f"<table><tbody>{_tr('Body row')}</tbody>"
+            f"<thead>{_tr('IV')}{_tr('Dawn')}</thead></table>",
+            "IV Dawn",
+            ["IV", "Dawn", "Body row", "Text."],
+        ),
+        # The title in a <tfoot> first in source but written last: read in
+        # source order, it opens the table, which is kept whole (#470).
+        (
+            f"<table><tfoot>{_tr('Title')}</tfoot><tbody>{_tr('Body row')}</tbody></table>",
+            "Title",
+            ["Body row", "Title", "Text."],
+        ),
+        # The same in a box: its table is read in written order too.
+        (
+            f'<div class="b"><table><tbody>{_tr("Body row")}</tbody>'
+            f"<thead>{_tr('Title')}</thead></table></div>",
+            "Title",
+            ["Title", "Body row", "Text."],
+        ),
+    ],
+    ids=[
+        "foot-first",
+        "head-last",
+        "head-last-split",
+        "title-in-foot",
+        "boxed-head-last",
+    ],
+)
+def test_the_title_is_read_in_the_order_the_table_is_written(table_html, title, texts):
+    # Rows are written head, body, foot, whatever the source order (#219):
+    # a table opening with the title in either order prints it, and kfxgen
+    # no heading of its own (#470, #832).
+    assert _html_texts(table_html, title) == texts

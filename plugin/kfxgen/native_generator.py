@@ -1275,16 +1275,42 @@ def _title_in_table(blocks, title):
     whose first rows print its title: in one row, or spelled over rows, as
     the title cut reads a table. The table is printed as written and kfxgen
     prints no heading, as Kindle Previewer has it; the cut left an empty
-    cell, or ate the rows (#470)."""
+    cell, or ate the rows (#470). Rows are read in source order, as the
+    title cut reads them, and again in the order they are written, head,
+    body, foot: a `<thead>` last or `<tfoot>` first in the source still
+    prints the title it opens with (#832)."""
     blocks = _drop_edge_rules(blocks or ())
+    if _opening_table(blocks) is None:
+        return False
+    for seen in (blocks, [_in_written_order(b) for b in blocks]):
+        if _table_opens_with_title(_opening_table(seen), title):
+            return True
+        if _eat_split_title(seen, title)[0] != seen:
+            return True
+    return False
+
+
+def _opening_table(blocks):
+    """The native table `blocks` open with, through the boxes they open
+    with, or None."""
     first = next(iter(blocks), None)
     while first is not None and first.get("type") == "box":
         first = next(iter(first.get("blocks") or ()), None)
-    if first is None or first.get("type") != "table":
-        return False
-    if _table_opens_with_title(first, title):
-        return True
-    return _eat_split_title(blocks, title)[0] != blocks
+    return first if first is not None and first.get("type") == "table" else None
+
+
+def _in_written_order(block):
+    """`block` with each native table's rows read in the order they are
+    written, not their source order (#832)."""
+    if block.get("type") == "table":
+        rows = [{**r, "source_order": i} for i, r in enumerate(block["table"]["rows"])]
+        return {**block, "table": {**block["table"], "rows": rows}}
+    if block.get("type") == "box":
+        return {
+            **block,
+            "blocks": [_in_written_order(k) for k in block.get("blocks") or ()],
+        }
+    return block
 
 
 def _heading_near_start(blocks, title=None):
