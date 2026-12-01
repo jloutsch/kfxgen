@@ -205,15 +205,20 @@ def test_one_turned_inside_another_keeps_its_text():
     assert mode == "horizontal" and text == "AB縦CD"
 
 
-def test_a_horizontal_span_inside_a_vertical_one_keeps_its_text():
+@pytest.mark.parametrize(
+    "inner",
+    ['<span id="h">12</span>', '<b><span id="h">12</span></b>'],
+    ids=["child", "grandchild"],
+)
+def test_a_horizontal_span_inside_a_vertical_one_keeps_its_text(inner):
     # A vertical span in a horizontal block, holding horizontal digits
     # (縦<span>12</span>字), as the marking gives it: the vertical span is
-    # marked, and so is the horizontal one inside it. The inner mark must be
-    # dropped with the outer's, or the digits become a second turned
-    # placeholder nested inside the first.
+    # marked, and so is the horizontal one inside it, at any depth. The inner
+    # mark must be dropped with the outer's, or the digits become a second
+    # turned placeholder nested inside the first.
     root = etree.fromstring(
-        f'<html xmlns="{XHTML}"><body><p>Line <span id="v">縦<span id="h">12'
-        "</span>字</span> end.</p></body></html>"
+        f'<html xmlns="{XHTML}"><body><p>Line <span id="v">縦{inner}'
+        "字</span> end.</p></body></html>"
     )
     for e in root.iter():
         if isinstance(e.tag, str):

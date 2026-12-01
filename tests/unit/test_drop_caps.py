@@ -244,7 +244,7 @@ def test_a_two_letter_span_initial_is_two_characters():
     ids=["empty-anchor", "empty-anchor-in-a-span"],
 )
 def test_an_empty_anchor_before_a_span_initial_still_drops_it(before):
-    # A page-number or contents target often sits empty in front of the
+    # A page-number or contents target can sit empty in front of the
     # first letter; it holds no text, so the initial still drops. Stopping
     # the search at it wrote no drop cap.
     body = f'<p>{before}<span class="dc">O</span>' + REST + "</p>"

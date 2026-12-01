@@ -348,6 +348,31 @@ def test_a_listing_section_followed_by_a_page_break_still_splits():
     assert "alpha text" in text and "beta text" in text
 
 
+@pytest.mark.unit
+def test_a_listing_after_the_groups_last_entry_leaves_each_entry_a_chapter():
+    """The listing comes after the group's last entry and has no contents
+    entry of its own. The group still ends at the next chapter's block, so
+    Beta stays a chapter; ended one block early, Beta was folded under
+    Alpha as a sub-entry."""
+    body = (
+        '<h1 id="t">Title</h1><p>words</p>'
+        '<h3 id="a">Alpha</h3><p>alpha text</p>'
+        '<h3 id="b">Beta</h3><p>beta text</p>'
+        '<div class="toc"><p><a href="c.xhtml#a">Alpha</a></p>'
+        '<p><a href="c.xhtml#b">Beta</a></p><p><a href="c.xhtml#t">Title</a></p></div>'
+        '<h2 id="z">Zed</h2><p>zed text</p>'
+    )
+    toc = [
+        {"title": "Title", "href": "c.xhtml#t"},
+        {"title": "Alpha", "href": "c.xhtml#a"},
+        {"title": "Beta", "href": "c.xhtml#b"},
+        {"title": "Zed", "href": "c.xhtml#z"},
+    ]
+    chapters = _assemble([_spine_item("c.xhtml", body)], toc)
+    assert [c["title"] for c in chapters] == ["Title", "Alpha", "Beta", "Zed"]
+    assert [_subs(c) for c in chapters] == [[], [], [], []]
+
+
 # --- What the KFX carries -------------------------------------------------
 
 

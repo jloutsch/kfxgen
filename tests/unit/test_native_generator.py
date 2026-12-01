@@ -5595,10 +5595,13 @@ def test_a_boxed_table_dropped_by_the_title_cut_keeps_its_keys():
 def test_a_boxed_table_eaten_by_a_split_title_hands_its_keys_to_the_chapter():
     """The title "IV—Dawn" split over a boxed paragraph and a table's only
     row: the cut drops the table (#344). Its id must still land somewhere,
-    or a link to it has no target in the book."""
+    or a link to it has no target in the book; so must the id of the
+    paragraph cut before it, carried along with the table's."""
     table = _tiny_table([["Dawn"]])
     table["anchor_keys"] = ["c.xhtml#t"]
-    box = _box_block([_para("IV"), table, _para("Text.")])
+    number = _para("IV")
+    number["anchor_keys"] = ["c.xhtml#iv"]
+    box = _box_block([number, table, _para("Text.")])
     gen = NativeKFXGenerator()
     gen._resolved_image_refs = set()
     gen.image_resources = {}
@@ -5613,6 +5616,7 @@ def test_a_boxed_table_eaten_by_a_split_title_hands_its_keys_to_the_chapter():
     ]
     keys = [k for c in chunks for k in c.get("anchor_keys") or []]
     assert keys.count("c.xhtml#t") == 1
+    assert keys.count("c.xhtml#iv") == 1
 
 
 # ── #346: a chapter opening with a picture and then its title ────────────────

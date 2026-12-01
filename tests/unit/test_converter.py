@@ -8660,6 +8660,29 @@ def test_a_margin_inside_two_bottom_paddings_is_counted_once():
 
 
 @pytest.mark.unit
+def test_a_margin_inside_two_top_paddings_is_counted_once():
+    """The top-side twin: outer padding-top, then the inner padding-top
+    and margin-top, 1em + 2em + 1em above the paragraph. Counted twice,
+    the gap was 6em."""
+    rules = {
+        "outer": {"padding-sides": ("1em", "0", "0", "0")},
+        "inner": {
+            "padding-sides": ("1em", "0", "0", "0"),
+            "margin-top": "2em",
+        },
+    }
+    before, para = extract_blocks_from_html(
+        _doc(
+            "<p>Before.</p>"
+            '<div class="outer"><div class="inner"><p>Inside.</p></div></div>'
+        ),
+        style_resolver=_css_by_class(rules),
+    )
+    assert para["margin_above"] == 4.0
+    assert not before.get("margin_below")
+
+
+@pytest.mark.unit
 def test_a_link_inside_a_link_takes_the_inner_target():
     """Nested links are invalid XHTML, but the WordDumb plugin writes them: a
     run carried both targets and the hash order picked one (#317). The inner

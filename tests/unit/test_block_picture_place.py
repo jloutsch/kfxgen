@@ -82,8 +82,8 @@ def test_placed_as_its_block(tmp_path, body, align, left, right):
 )
 def test_a_picture_straight_in_the_body_keeps_its_own_place(tmp_path, cls, align, left):
     # An <img> that is a block of its own, not in a <p>: its display: block
-    # with auto side margins still centres it (J04), its own margin still
-    # sets it in (J05). Dropped, the picture had neither `$580` nor `$48`.
+    # with auto side margins still gets `$580 $320` (PBJ J04), its own
+    # margin still gets `$48` (J05). Dropped, the picture had neither.
     (style,) = _styles(_img(cls), tmp_path)
     assert style.get("$580") == align
     assert _pct(style, "$48") == left
