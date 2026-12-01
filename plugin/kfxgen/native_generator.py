@@ -920,9 +920,10 @@ def _row_text(row):
 
 
 def _row_has_text(row):
-    """Whether a native table row prints any words: a spacer row of `&#160;`
-    holds text but none, and is no line of a chapter title (#827)."""
-    return bool(_row_text(row).strip())
+    """Whether a native table row prints any words: a spacer row of `&#160;`,
+    a zero-width space or `* * *` holds text but no letter or digit, and is
+    no line of a chapter title, as `_normalize_title` reads one (#827)."""
+    return any(ch.isalnum() for ch in _row_text(row))
 
 
 def _with_rows(block, rows):

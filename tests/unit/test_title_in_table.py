@@ -77,7 +77,7 @@ def test_a_table_printing_the_title_is_kept_whole(tmp_path, blocks, title, texts
     assert _chapter_texts(tmp_path, blocks(), title=title) == texts
 
 
-NBSP = " "
+NBSP = "\xa0"
 
 
 @pytest.mark.parametrize(
@@ -139,6 +139,39 @@ def test_rows_of_only_a_no_break_space_dont_hide_the_title(
     # over 2 rows, the title went unseen and kfxgen printed its heading
     # above the table's own (#827).
     assert _chapter_texts(tmp_path, blocks(spacers), title=title) == texts
+
+
+@pytest.mark.parametrize(
+    "spacer",
+    ["​", "﻿", "\xa0​", "* * *"],
+    ids=["zero-width-space", "byte-order-mark", "nbsp-and-zero-width", "asterisks"],
+)
+@pytest.mark.parametrize(
+    ("spacers", "title_row"),
+    [(3, ["Chapter Four"]), (1, ["Chapter Four", "S4 page twelve"])],
+    ids=["row", "row-and-more"],
+)
+def test_rows_with_no_letter_or_digit_dont_hide_the_title(
+    tmp_path, spacer, spacers, title_row
+):
+    # A row holds words only with a letter or digit in it, as the title is
+    # compared: zero-width characters, which strip() keeps, and a row of
+    # asterisks are no line of the title either (#828 review).
+    blocks = [_table_block([[spacer]] * spacers + [title_row]), _para("Body.")]
+    texts = _chapter_texts(tmp_path, blocks, title="Chapter Four")
+    assert not [t for t in texts if t.startswith("H:")]
+    assert texts.count("Chapter Four") == 1
+
+
+def test_a_row_of_only_digits_is_a_line_of_the_title(tmp_path):
+    # A number is a word of the title: "Chapter" and "4" in rows of their
+    # own spell "Chapter 4", after spacer rows too (#828 review).
+    blocks = [_table_block([[NBSP], ["Chapter"], ["4"]]), _para("Body.")]
+    assert _chapter_texts(tmp_path, blocks, title="Chapter 4") == [
+        "Chapter",
+        "4",
+        "Body.",
+    ]
 
 
 @pytest.mark.parametrize(
