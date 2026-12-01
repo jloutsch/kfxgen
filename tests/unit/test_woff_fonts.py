@@ -104,6 +104,22 @@ def test_a_woff2_face_is_embedded_as_truetype():
     assert log.warns == []
 
 
+@pytest.mark.parametrize("flavor", ["woff", "woff2"])
+def test_an_unpacked_font_keeps_its_own_timestamp(flavor):
+    # The font's `head.modified` is kept as it was. Set to the time of the
+    # build, the embedded font, and so the book, would differ on every
+    # build (#817).
+    if flavor == "woff2":
+        pytest.importorskip("brotli")
+    font = TTFont(BytesIO(_ttf()), recalcTimestamp=False)
+    font["head"].modified = 3600000000
+    font.flavor = flavor
+    out = BytesIO()
+    font.save(out, reorderTables=None)
+    data = sfnt_from_woff(out.getvalue(), 10**6)
+    assert TTFont(BytesIO(data))["head"].modified == 3600000000
+
+
 def test_a_truetype_source_is_still_preferred_to_a_woff_listed_first():
     log = _Log()
     ttf = _ttf()

@@ -3309,6 +3309,29 @@ def test_790_goes_on_the_first_leaf_not_a_container(tmp_path):
     assert len(carriers) == 1 and str(carriers[0]["$159"]) == "$269"
 
 
+@pytest.mark.unit
+def test_790_on_a_leading_paragraph_is_1(tmp_path):
+    # A chapter opening with text: its first entry carries `$790` 1, as a
+    # leading picture or rule does (#818, #825 review).
+    out = tmp_path / "t.kfx"
+    NativeKFXGenerator().generate_full_book(
+        "T",
+        "A",
+        [
+            {
+                "title": "Chapter",
+                "text": "x",
+                "_omit_title_heading": True,
+                "blocks": [_para("Body.")],
+            }
+        ],
+        output_path=str(out),
+    )
+    story = [f for f in load_fragments(out) if str(f.ftype) == "$259"][-1]
+    carriers = [e for e in iter_entries(val(story)["$146"]) if "$790" in e]
+    assert [(str(e["$159"]), e["$790"]) for e in carriers] == [("$269", 1)]
+
+
 @pytest.mark.parametrize("first", ["picture", "rule"])
 @pytest.mark.unit
 def test_790_goes_only_on_a_leading_picture_or_rule(tmp_path, first):
@@ -3341,6 +3364,8 @@ def test_790_goes_only_on_a_leading_picture_or_rule(tmp_path, first):
     assert [str(e["$159"]) for e in carriers] == [
         "$271" if first == "picture" else "$596"
     ]
+    # Its value is 1, as on every other carrier (#818).
+    assert [e["$790"] for e in carriers] == [1]
 
 
 @pytest.mark.unit

@@ -25,7 +25,8 @@ Tier-1 + unit (per #42 oracle hierarchy and #51 owner comment): runs
 entirely in-process, gates every PR via the default CI selection.
 
 Out of scope (file follow-ups if a coverage gap is found):
-    timestamps, Decimal, Symbol values, CLOB, Annotation. The council
+    timestamps (but for reads to the day or the minute, #820),
+    Decimal, Symbol values, CLOB, Annotation. The council
     brief was specifically about type-length encoding for the
     variable-width types (int, string, blob, list, struct).
 """
@@ -43,6 +44,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "plugin")
 
 from kfxgen.kfxlib_minimal.ion import (  # noqa: E402
     IS,
+    ION_TIMESTAMP_Y,
+    ION_TIMESTAMP_YM,
+    ION_TIMESTAMP_YMD,
+    ION_TIMESTAMP_YMDHM,
     IonBLOB,
     IonList,
     IonStruct,
@@ -312,3 +317,43 @@ class TestIonEdgeCases:
         assert math.copysign(1.0, out) == 1.0, (
             "round-tripped -0.0 should reveal sign-bit loss"
         )
+
+
+@pytest.mark.tier1
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "data, ymd, fmt",
+    [
+        ("c00fe8", (2024, 1, 1), ION_TIMESTAMP_Y),
+        ("c00fe885", (2024, 5, 1), ION_TIMESTAMP_YM),
+        ("c00fe88586", (2024, 5, 6), ION_TIMESTAMP_YMD),
+        ("bc0fe88586", (2024, 5, 6), ION_TIMESTAMP_YMD),
+    ],
+    ids=["year", "year-month", "year-month-day", "offset-60"],
+)
+def test_a_date_only_timestamp_reads_back_at_midnight(data, ymd, fmt):
+    """A timestamp with no time reads back as 00:00:00 on its date: the
+    minute, as the hour and second, defaults to 0 (#820). It keeps its
+    precision, and a date has no offset, even one written with it."""
+    value = IonBinary(_make_symtab()).deserialize_timestamp_value(bytes.fromhex(data))
+    assert (value.year, value.month, value.day) == ymd
+    assert (value.hour, value.minute, value.second, value.microsecond) == (0, 0, 0, 0)
+    assert value.tzinfo.format() == fmt
+    assert value.tzinfo.offset_minutes() is None
+
+
+@pytest.mark.tier1
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "data, offset",
+    [("c00fe885868a9e", None), ("bc0fe885868a9e", 60)],
+    ids=["no-offset", "offset-60"],
+)
+def test_a_timestamp_to_the_minute_reads_back_with_no_seconds(data, offset):
+    """A timestamp to the minute reads back at 10:30:00 with its offset
+    (#825 review)."""
+    value = IonBinary(_make_symtab()).deserialize_timestamp_value(bytes.fromhex(data))
+    assert (value.year, value.month, value.day) == (2024, 5, 6)
+    assert (value.hour, value.minute, value.second) == (10, 30, 0)
+    assert value.tzinfo.format() == ION_TIMESTAMP_YMDHM
+    assert value.tzinfo.offset_minutes() == offset

@@ -129,6 +129,61 @@ def test_a_start_and_a_value_are_kept():
     assert [b["list_item"]["value"] for b in lst["blocks"]] == [None, 9]
 
 
+def _list_entries(tmp_path, body):
+    """The book's `$276` list entry and its `$277` items, for `body`."""
+    from kfxgen.native_generator import NativeKFXGenerator
+    from tests._kfx_introspect import by_type, iter_entries, load_fragments, val
+
+    blocks = _blocks(body)
+    out = tmp_path / "b.kfx"
+    NativeKFXGenerator().generate_full_book(
+        title="T",
+        author="A",
+        chapters=[
+            {
+                "title": "One",
+                "text": "\n\n".join(b["text"] for b in blocks),
+                "blocks": blocks,
+            }
+        ],
+        output_path=str(out),
+    )
+    entries = [
+        e
+        for st in by_type(load_fragments(out), "$259")
+        for e in iter_entries(val(st)["$146"])
+    ]
+    (lst,) = [e for e in entries if str(e.get("$159")) == "$276"]
+    return lst, [e for e in entries if str(e.get("$159")) == "$277"]
+
+
+@pytest.mark.parametrize(
+    "start, want", [(None, None), (1, None), (3, 3), (0, 0)], ids=str
+)
+def test_items_counting_on_from_the_start_carry_no_number(tmp_path, start, want):
+    # The list carries a `start` other than 1 as its `$104`, and has no
+    # `$104` key otherwise; items numbered as they count on from it carry
+    # none of their own. Counted from 1 whatever the start, the first item
+    # of `<ol start="3">` would write `$104: 3` too (#819).
+    attr = "" if start is None else f' start="{start}"'
+    lst, items = _list_entries(
+        tmp_path, f"<ol{attr}><li>a</li><li>b</li><li>c</li></ol>"
+    )
+    assert ("$104" in lst) == (want is not None)
+    assert lst.get("$104") == want
+    assert len(items) == 3
+    assert [e.get("$104") for e in items] == [None, None, None]
+
+
+def test_the_count_goes_on_from_an_items_value(tmp_path):
+    # The item after `<li value="5">` is 6 as counted, so it carries no
+    # `$104` of its own (#825 review).
+    _, items = _list_entries(
+        tmp_path, '<ol><li>a</li><li value="5">b</li><li>c</li></ol>'
+    )
+    assert [e.get("$104") for e in items] == [None, 5, None]
+
+
 def test_a_list_in_a_horizontal_block_of_a_vertical_file_keeps_its_paragraphs():
     # The block is marked, the list inside it is not (`mark_vertical_margins`).
     root = etree.fromstring(
