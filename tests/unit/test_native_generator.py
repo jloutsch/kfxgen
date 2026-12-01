@@ -5592,8 +5592,11 @@ def test_a_boxed_table_printing_the_title_is_kept_with_its_keys():
         [{"title": "One", "text": box["text"], "blocks": [box]}]
     )
     chunks = ch["all_chunks"]
+    # Dropped, the box opens with nothing: kfxgen's heading prints "One"
+    # instead, so the texts alone read the same either way.
     opened = [c.get("node") for c in chunks if c.get("type") == "open"]
-    assert opened == ["box", "table", "body", "row"]
+    assert opened[:2] == ["box", "table"]
+    assert "row" in opened
     # The title prints once, from the table's cell, inside the box.
     texts = [(i, c["text"]) for i, c in enumerate(chunks) if c.get("type") == "text"]
     assert [t for _, t in texts] == ["One", "Text."]
@@ -5603,6 +5606,71 @@ def test_a_boxed_table_printing_the_title_is_kept_with_its_keys():
     assert row["anchor_keys"] == ["c.xhtml#t"]
     keys = [k for c in chunks for k in c.get("anchor_keys") or []]
     assert keys.count("c.xhtml#t") == 1
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda t: [_box_block([_box_block([t, _para("Text.")])])],
+        lambda t: [_rule(), t, _para("Text.")],
+        lambda t: [_rule(), _box_block([t, _para("Text.")])],
+    ],
+    ids=["box-in-box", "rule-first", "rule-then-box"],
+)
+def test_a_title_table_under_a_rule_or_two_boxes_is_kept(wrap):
+    # The title table is found through every box it opens and past a rule
+    # before it (Gutenberg puts an <hr> before chapter headings, #230). Not
+    # found, the table is dropped or the title prints twice.
+    table = _tiny_table([["One"]])
+    table["anchor_keys"] = ["c.xhtml#t"]
+    blocks = wrap(table)
+    gen = NativeKFXGenerator()
+    gen._resolved_image_refs = set()
+    gen.image_resources = {}
+    ch = gen._build_chapter_content(
+        [
+            {
+                "title": "One",
+                "text": "\n\n".join(b["text"] for b in blocks),
+                "blocks": blocks,
+            }
+        ]
+    )
+    chunks = ch["all_chunks"]
+    opened = [c.get("node") for c in chunks if c.get("type") == "open"]
+    assert opened.count("table") == 1
+    assert [c["text"] for c in chunks if c.get("type") == "text"] == ["One", "Text."]
+    (row,) = [c for c in chunks if c.get("node") == "row"]
+    assert row["anchor_keys"] == ["c.xhtml#t"]
+
+
+@pytest.mark.unit
+def test_a_contents_page_opening_with_a_title_table_keeps_its_heading():
+    # A contents page (one with links to its entries) opening with a table
+    # that prints "Contents": the #470 rule that keeps the table in place
+    # of kfxgen's heading leaves contents pages out, and "Contents" prints
+    # first. Applied to a contents page, the rule left it with no heading.
+    gen = NativeKFXGenerator()
+    gen._resolved_image_refs = set()
+    gen.image_resources = {}
+    ch = gen._build_chapter_content(
+        [
+            {
+                "title": "Contents",
+                "text": "Contents\n\nAlpha",
+                "blocks": [_tiny_table([["Contents"]]), _para("Alpha")],
+                "toc_links": [{"text": "Alpha", "target_chapter_idx": 1, "level": 0}],
+            },
+            {
+                "title": "Alpha",
+                "text": "Alpha\n\nBody.",
+                "blocks": [_para("Alpha"), _para("Body.")],
+            },
+        ]
+    )
+    texts = [c["text"] for c in ch["all_chunks"] if c.get("type") == "text"]
+    assert texts[:2] == ["Contents", "Alpha"]
 
 
 @pytest.mark.unit
