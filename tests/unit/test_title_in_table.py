@@ -351,6 +351,20 @@ def _tr(*texts):
             "Title",
             ["Body row", "Title", "Text."],
         ),
+        # A title row holding the title and more, written first: read as a
+        # row, not only as split-title lines (#833 review).
+        (
+            f"<table><tbody>{_tr('Body row')}</tbody>"
+            f"<thead>{_tr('Chapter Four', 'S4 page twelve')}</thead></table>",
+            "Chapter Four",
+            ["Chapter Four", "S4 page twelve", "Body row", "Text."],
+        ),
+        (
+            f"<table><tfoot>{_tr('Foot')}</tfoot>"
+            f"<tbody>{_tr('Chapter Four', 'S4 page twelve')}</tbody></table>",
+            "Chapter Four",
+            ["Chapter Four", "S4 page twelve", "Foot", "Text."],
+        ),
         # The same in a box: its table is read in written order too.
         (
             f'<div class="b"><table><tbody>{_tr("Body row")}</tbody>'
@@ -364,6 +378,8 @@ def _tr(*texts):
         "head-last",
         "head-last-split",
         "title-in-foot",
+        "head-last-row-and-more",
+        "foot-first-row-and-more",
         "boxed-head-last",
     ],
 )
