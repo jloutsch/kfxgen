@@ -919,6 +919,13 @@ def _row_text(row):
     return " ".join(c["text"] for c in row["cells"] if c["text"])
 
 
+def _row_has_text(row):
+    """Whether a native table row prints any words: a spacer row of `&#160;`,
+    a zero-width space or `* * *` holds text but no letter or digit, and is
+    no line of a chapter title, as `_normalize_title` reads one (#827)."""
+    return any(ch.isalnum() for ch in _row_text(row))
+
+
 def _with_rows(block, rows):
     """Copy of native table `block` holding `rows` instead of its own."""
     return {
@@ -1508,7 +1515,7 @@ def _box_title_lines(box, path=()):
             out += [
                 (path + (j, ("row", r)), _row_text(rows[r]))
                 for r in _source_order(rows)
-                if _row_text(rows[r])
+                if _row_has_text(rows[r])
             ]
         elif _is_text_block(kid):
             out.append((path + (j,), kid.get("text", "")))
@@ -1549,7 +1556,7 @@ def _table_opens_with_title(block, title):
     """Whether a native table's first row with text opens with `title`, as
     the rows build read it as the chapter's first paragraph (#219)."""
     rows = block["table"]["rows"]
-    j = next((j for j in _source_order(rows) if _row_text(rows[j])), None)
+    j = next((j for j in _source_order(rows) if _row_has_text(rows[j])), None)
     return j is not None and _opens_with_title(_row_text(rows[j]).lstrip(), title)
 
 
@@ -1617,7 +1624,7 @@ def _eat_split_title(blocks, title):
             entries.extend(
                 (i, j, _row_text(rows[j]))
                 for j in _source_order(rows)
-                if _row_text(rows[j])
+                if _row_has_text(rows[j])
             )
         elif blk.get("type") == "box":
             # A box counts one block per paragraph, as it read before it was
