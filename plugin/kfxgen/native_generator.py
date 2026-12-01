@@ -6865,6 +6865,10 @@ class NativeKFXGenerator:
                         iter_blocks = _drop_edge_rules(blocks)
                         # An opening table printing the title is kept whole
                         # (title_in_table); one that doesn't has none to cut.
+                        # No input found changes the output without this
+                        # test (#824): past it, only a table's joined text is
+                        # trimmed, and a table is written from its rows, not
+                        # that text. It keeps the cuts below off tables.
                         if (
                             iter_blocks
                             and cut_title
