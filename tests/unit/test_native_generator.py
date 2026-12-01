@@ -5576,8 +5576,12 @@ def test_a_nbsp_beside_a_picture_is_not_an_entry_of_its_own(tmp_path):
 
 
 @pytest.mark.unit
-def test_a_boxed_table_dropped_by_the_title_cut_keeps_its_keys():
-    """Links to the dropped table land at the chapter's start (#344)."""
+def test_a_boxed_table_printing_the_title_is_kept_with_its_keys():
+    """A box opening with a one-cell table that prints the chapter title:
+    the table is kept and prints the title, and kfxgen writes no heading of
+    its own (#470). Links to the table land on its row. (Before #470 the
+    cut dropped this table, #344; a table it still drops is the split-title
+    test below.)"""
     table = _tiny_table([["One"]])
     table["anchor_keys"] = ["c.xhtml#t"]
     box = _box_block([table, _para("Text.")])
@@ -5587,8 +5591,18 @@ def test_a_boxed_table_dropped_by_the_title_cut_keeps_its_keys():
     ch = gen._build_chapter_content(
         [{"title": "One", "text": box["text"], "blocks": [box]}]
     )
-    keys = [k for c in ch["all_chunks"] for k in c.get("anchor_keys") or []]
-    assert "c.xhtml#t" in keys
+    chunks = ch["all_chunks"]
+    opened = [c.get("node") for c in chunks if c.get("type") == "open"]
+    assert opened == ["box", "table", "body", "row"]
+    # The title prints once, from the table's cell, inside the box.
+    texts = [(i, c["text"]) for i, c in enumerate(chunks) if c.get("type") == "text"]
+    assert [t for _, t in texts] == ["One", "Text."]
+    table_at = next(i for i, c in enumerate(chunks) if c.get("node") == "table")
+    assert texts[0][0] > table_at
+    (row,) = [c for c in chunks if c.get("node") == "row"]
+    assert row["anchor_keys"] == ["c.xhtml#t"]
+    keys = [k for c in chunks for k in c.get("anchor_keys") or []]
+    assert keys.count("c.xhtml#t") == 1
 
 
 @pytest.mark.unit
