@@ -107,8 +107,8 @@ def test_a_woff2_face_is_embedded_as_truetype():
 @pytest.mark.parametrize("flavor", ["woff", "woff2"])
 def test_an_unpacked_font_keeps_its_own_timestamp(flavor):
     # The font's `head.modified` is kept as it was. Set to the time of the
-    # build, the embedded font, and so the book, differed on every build
-    # (#817).
+    # build, the embedded font, and so the book, would differ on every
+    # build (#817).
     if flavor == "woff2":
         pytest.importorskip("brotli")
     font = TTFont(BytesIO(_ttf()), recalcTimestamp=False)
