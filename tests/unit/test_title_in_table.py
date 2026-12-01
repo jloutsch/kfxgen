@@ -77,6 +77,70 @@ def test_a_table_printing_the_title_is_kept_whole(tmp_path, blocks, title, texts
     assert _chapter_texts(tmp_path, blocks(), title=title) == texts
 
 
+NBSP = " "
+
+
+@pytest.mark.parametrize(
+    ("blocks", "title", "texts"),
+    [
+        (
+            lambda n: [_table_block([[NBSP]] * n + [["Chapter Four"]]), _para("Body.")],
+            "Chapter Four",
+            ["Chapter Four", "Body."],
+        ),
+        (
+            lambda n: [
+                _table_block([[NBSP]] * n + [["Chapter"], ["Eight"]]),
+                _para("Body."),
+            ],
+            "Chapter Eight",
+            ["Chapter", "Eight", "Body."],
+        ),
+        (
+            lambda n: [
+                _box_block(
+                    [_table_block([[NBSP]] * n + [["Chapter Ten"]]), _para("Text.")]
+                )
+            ],
+            "Chapter Ten",
+            ["Chapter Ten", "Text."],
+        ),
+        # A row holding the title and more: only the first row with words
+        # is read for it, so one spacer was enough to hide it.
+        (
+            lambda n: [
+                _table_block([[NBSP]] * n + [["Chapter Four", "S4 page twelve"]])
+            ],
+            "Chapter Four",
+            ["Chapter Four", "S4 page twelve"],
+        ),
+        (
+            lambda n: [
+                _box_block(
+                    [
+                        _table_block(
+                            [[NBSP]] * n + [["The"], ["Harbour"], ["A quiet morning."]]
+                        )
+                    ]
+                )
+            ],
+            "The Harbour",
+            ["The", "Harbour", "A quiet morning."],
+        ),
+    ],
+    ids=["row", "split-rows", "boxed", "row-and-more", "boxed-split"],
+)
+@pytest.mark.parametrize("spacers", [1, 2, 3, 5])
+def test_rows_of_only_a_no_break_space_dont_hide_the_title(
+    tmp_path, blocks, title, texts, spacers
+):
+    # Spacer rows of `&#160;` above the title print nothing, but they were
+    # read as lines of the title: past 3 lines, or 2 before a title split
+    # over 2 rows, the title went unseen and kfxgen printed its heading
+    # above the table's own (#827).
+    assert _chapter_texts(tmp_path, blocks(spacers), title=title) == texts
+
+
 @pytest.mark.parametrize(
     ("blocks", "texts"),
     [
