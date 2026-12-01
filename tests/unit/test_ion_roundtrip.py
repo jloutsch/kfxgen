@@ -25,7 +25,8 @@ Tier-1 + unit (per #42 oracle hierarchy and #51 owner comment): runs
 entirely in-process, gates every PR via the default CI selection.
 
 Out of scope (file follow-ups if a coverage gap is found):
-    timestamps, Decimal, Symbol values, CLOB, Annotation. The council
+    timestamps (but for a date-only read, #820), Decimal, Symbol values,
+    CLOB, Annotation. The council
     brief was specifically about type-length encoding for the
     variable-width types (int, string, blob, list, struct).
 """
@@ -312,3 +313,22 @@ class TestIonEdgeCases:
         assert math.copysign(1.0, out) == 1.0, (
             "round-tripped -0.0 should reveal sign-bit loss"
         )
+
+
+@pytest.mark.tier1
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "data, ymd",
+    [
+        ("c00fe8", (2024, 1, 1)),
+        ("c00fe885", (2024, 5, 1)),
+        ("c00fe88586", (2024, 5, 6)),
+    ],
+    ids=["year", "year-month", "year-month-day"],
+)
+def test_a_date_only_timestamp_reads_back_at_midnight(data, ymd):
+    """A timestamp with no time reads back as 00:00:00 on its date: the
+    minute, as the hour and second, defaults to 0 (#820)."""
+    value = IonBinary(_make_symtab()).deserialize_timestamp_value(bytes.fromhex(data))
+    assert (value.year, value.month, value.day) == ymd
+    assert (value.hour, value.minute, value.second, value.microsecond) == (0, 0, 0, 0)

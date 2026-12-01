@@ -5970,6 +5970,44 @@ def test_a_link_target_keeps_its_files_folder():
 
 
 @pytest.mark.unit
+def test_an_id_with_a_percent_sign_matches_its_link():
+    # An id "n%411" is linked "#n%25411". Its link names it only as read
+    # once; decoded again, "%41" becomes "A" (#822).
+    refs = "".join(f'<p>Claim<a href="#n%2541{n}">{n}</a>.</p>' for n in (1, 2, 3))
+    rows = "".join(
+        f'<tr><td>{n}.</td><td>Note {n}.</td></tr><a id="n%41{n}"></a>'
+        for n in (1, 2, 3)
+    )
+    oeb = _table_book(f"{refs}<table>{rows}</table>")
+    table = next(
+        e for e in oeb.spine[0].data.iter() if _conv._local_tag(e.tag) == "table"
+    )
+    assert _conv._is_notes_table(table, "ch0.xhtml", _conv._book_link_targets(oeb))
+
+
+@pytest.mark.unit
+def test_only_an_a_href_is_an_in_book_link():
+    # An image map's <area href> and a <link href> point into the book too,
+    # but are not links in its text: a table they point at is no notes
+    # table (#821).
+    areas = "".join(
+        f'<area shape="rect" coords="0,0,1,1" href="#n{n}"/>' for n in (1, 2, 3)
+    )
+    rows = "".join(
+        f'<tr><td>{n}.</td><td>Note {n}.</td></tr><a id="n{n}"></a>' for n in (1, 2, 3)
+    )
+    oeb = _table_book(
+        f'<link rel="stylesheet" href="style.css"/><map name="m">{areas}</map>'
+        f"<table>{rows}</table>"
+    )
+    assert _conv._book_link_targets(oeb) == set()
+    table = next(
+        e for e in oeb.spine[0].data.iter() if _conv._local_tag(e.tag) == "table"
+    )
+    assert not _conv._is_notes_table(table, "ch0.xhtml", _conv._book_link_targets(oeb))
+
+
+@pytest.mark.unit
 def test_a_notes_table_is_written_as_one_paragraph_per_note():
     html = f"<table>{_note_rows(['1.', '2.', '3.'])}</table><p>After.</p>"
     blocks = extract_blocks_from_html(

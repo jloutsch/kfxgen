@@ -3341,6 +3341,8 @@ def test_790_goes_only_on_a_leading_picture_or_rule(tmp_path, first):
     assert [str(e["$159"]) for e in carriers] == [
         "$271" if first == "picture" else "$596"
     ]
+    # Its value is 1, as on every other carrier (#818).
+    assert [e["$790"] for e in carriers] == [1]
 
 
 @pytest.mark.unit

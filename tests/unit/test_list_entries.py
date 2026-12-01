@@ -129,6 +129,41 @@ def test_a_start_and_a_value_are_kept():
     assert [b["list_item"]["value"] for b in lst["blocks"]] == [None, 9]
 
 
+@pytest.mark.parametrize("start", [None, 3, 0])
+def test_items_counting_on_from_the_start_carry_no_number(tmp_path, start):
+    # The list carries its `start` as its `$104`; items numbered as they
+    # count on from it carry none of their own. Counted from 1 whatever the
+    # start, the first item of `<ol start="3">` wrote `$104: 3` too (#819).
+    from kfxgen.native_generator import NativeKFXGenerator
+    from tests._kfx_introspect import by_type, iter_entries, load_fragments, val
+
+    attr = "" if start is None else f' start="{start}"'
+    blocks = _blocks(f"<ol{attr}><li>a</li><li>b</li><li>c</li></ol>")
+    out = tmp_path / "b.kfx"
+    NativeKFXGenerator().generate_full_book(
+        title="T",
+        author="A",
+        chapters=[
+            {
+                "title": "One",
+                "text": "\n\n".join(b["text"] for b in blocks),
+                "blocks": blocks,
+            }
+        ],
+        output_path=str(out),
+    )
+    entries = [
+        e
+        for st in by_type(load_fragments(out), "$259")
+        for e in iter_entries(val(st)["$146"])
+    ]
+    (lst,) = [e for e in entries if str(e.get("$159")) == "$276"]
+    assert lst.get("$104") == start
+    items = [e for e in entries if str(e.get("$159")) == "$277"]
+    assert len(items) == 3
+    assert [e.get("$104") for e in items] == [None, None, None]
+
+
 def test_a_list_in_a_horizontal_block_of_a_vertical_file_keeps_its_paragraphs():
     # The block is marked, the list inside it is not (`mark_vertical_margins`).
     root = etree.fromstring(
