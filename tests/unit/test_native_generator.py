@@ -2767,6 +2767,19 @@ class TestImagesSharingABasename:
         )
         assert refs == ["img_0"]
 
+    def test_a_root_image_named_as_another_images_basename_keeps_its_own_picture(
+        self,
+    ):
+        # `images/pic.jpg` first claims the basename key "pic.jpg"; the
+        # book's own root-level `pic.jpg` must still find itself by its exact
+        # href, or both references point at the first picture's resource.
+        n, refs = self._content_image_refs(
+            f"A {self._token('images/pic.jpg')} B {self._token('pic.jpg')} C.",
+            {"images/pic.jpg": MINIMAL_JPEG, "pic.jpg": MINIMAL_JPEG},
+        )
+        assert n == 2
+        assert refs == ["img_0", "img_1"]
+
 
 @pytest.mark.tier1
 @pytest.mark.unit
@@ -4788,6 +4801,32 @@ def test_a_box_is_a_270_with_its_style_around_its_paragraphs(tmp_path):
 
 
 @pytest.mark.unit
+def test_a_larger_boxs_margins_are_in_its_own_ems(tmp_path):
+    # `<div style="border:1px solid; font-size:150%; margin:1em 0">` in 16px
+    # text: 1em of the box is 1.5em of the main text, 1.25 lh at 1.2em a
+    # line, above and below. Divided by its size instead, the space under
+    # the box shrinks to 0.56 lh, under half (#647).
+    def sized(text, px):
+        return {**_para(text), "block_style": {"font_size": px}}
+
+    box = _box_block([sized("Boxed note.", 24.0)], font_px=24.0)
+    box.update(font_px=24.0, margin_above=1.0, margin_below=1.0)
+    prose = "Body text set at the book's own size. " * 4
+    chapters = [
+        {
+            "title": "One",
+            "text": "x",
+            "blocks": [sized(prose, 16.0), box, sized(prose, 16.0)],
+        }
+    ]
+    entries, styles, _text, _ = _book(tmp_path, chapters)
+    (b,) = [e for e in entries if str(e.get("$159")) == "$270"]
+    st = {str(k): v for k, v in styles[str(b["$157"])].items()}
+    for key in ("$47", "$49"):
+        assert (str(st[key]["$307"]), str(st[key]["$306"])) == ("1.25", "$310"), key
+
+
+@pytest.mark.unit
 def test_links_land_on_the_paragraphs_inside_a_box(tmp_path):
     from kfxgen.inline_style import make_link_flag
 
@@ -5550,6 +5589,30 @@ def test_a_boxed_table_dropped_by_the_title_cut_keeps_its_keys():
     )
     keys = [k for c in ch["all_chunks"] for k in c.get("anchor_keys") or []]
     assert "c.xhtml#t" in keys
+
+
+@pytest.mark.unit
+def test_a_boxed_table_eaten_by_a_split_title_hands_its_keys_to_the_chapter():
+    """The title "IV—Dawn" split over a boxed paragraph and a table's only
+    row: the cut drops the table (#344). Its id must still land somewhere,
+    or a link to it has no target in the book."""
+    table = _tiny_table([["Dawn"]])
+    table["anchor_keys"] = ["c.xhtml#t"]
+    box = _box_block([_para("IV"), table, _para("Text.")])
+    gen = NativeKFXGenerator()
+    gen._resolved_image_refs = set()
+    gen.image_resources = {}
+    ch = gen._build_chapter_content(
+        [{"title": "IV—Dawn", "text": box["text"], "blocks": [box]}]
+    )
+    chunks = ch["all_chunks"]
+    # The table really went: only the title and the paragraph after it print.
+    assert [c["text"] for c in chunks if c.get("type") == "text"] == [
+        "IV—Dawn",
+        "Text.",
+    ]
+    keys = [k for c in chunks for k in c.get("anchor_keys") or []]
+    assert keys.count("c.xhtml#t") == 1
 
 
 # ── #346: a chapter opening with a picture and then its title ────────────────

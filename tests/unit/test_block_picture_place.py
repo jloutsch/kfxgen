@@ -22,6 +22,8 @@ CSS = {
     "inlauto": {"margin-left": "auto", "margin-right": "auto"},
     "ownml": {"margin-left": "2em"},
     "ml3": {"margin-left": "3em"},
+    "mm": {"margin-left": "10mm"},
+    "indmm": {"text-indent": "5mm"},
 }
 IMG = '<img src="i.jpg" alt="a"/>'
 
@@ -73,11 +75,44 @@ def test_placed_as_its_block(tmp_path, body, align, left, right):
     assert (_pct(style, "$48"), _pct(style, "$50")) == (left, right)
 
 
+@pytest.mark.parametrize(
+    "cls, align, left",
+    [("auto", "$320", None), ("ownml", None, 6.25)],
+    ids=["auto", "own"],
+)
+def test_a_picture_straight_in_the_body_keeps_its_own_place(tmp_path, cls, align, left):
+    # An <img> that is a block of its own, not in a <p>: its display: block
+    # with auto side margins still centres it (J04), its own margin still
+    # sets it in (J05). Dropped, the picture had neither `$580` nor `$48`.
+    (style,) = _styles(_img(cls), tmp_path)
+    assert style.get("$580") == align
+    assert _pct(style, "$48") == left
+
+
 def test_the_indent_is_the_first_lines_only(tmp_path):
     # PBJ J20: two pictures a line each, the indent on the first.
     first, second = _styles(f'<p class="ind">{IMG}<br/>{IMG}</p>', tmp_path)
     assert _pct(first, "$48") == 4.688
     assert "$48" not in second
+
+
+@pytest.mark.parametrize(
+    "body, left",
+    [
+        # 10mm: 28.35pt, 2.362em at 12pt an em, 3.125% of the page each.
+        (f'<p class="mm">{IMG}</p>', 7.382),
+        (f'<div class="mm"><p>{IMG}</p></div>', 7.382),
+        # A first-line indent of 5mm.
+        (f'<p class="indmm">{IMG}</p>', 3.691),
+    ],
+    ids=["own-block", "container", "indent"],
+)
+def test_a_margin_in_millimetres_places_the_picture_as_its_text(tmp_path, body, left):
+    # A picture in a block with a margin or indent in mm sits where the
+    # block's text starts. Read at a wrong mm rate, `$48` came out as 100%,
+    # the whole page width.
+    (style,) = _styles(body, tmp_path)
+    assert _pct(style, "$48") == left
 
 
 def test_kfxgens_own_cover_page_stays_centred(tmp_path):
