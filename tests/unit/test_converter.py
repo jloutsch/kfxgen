@@ -8636,6 +8636,53 @@ def test_a_filled_box_takes_its_paragraphs_margins():
 
 
 @pytest.mark.unit
+def test_a_margin_inside_two_bottom_paddings_is_counted_once():
+    """Two unboxed <div>s, each with padding-bottom, the inner one with a
+    margin-bottom too (#640, #642): below the paragraph come the inner
+    padding, the inner margin, now held inside the outer padding, and the
+    outer padding, 1em + 2em + 1em. Counted twice, the gap was 6em."""
+    rules = {
+        "outer": {"padding-sides": ("0", "0", "1em", "0")},
+        "inner": {
+            "padding-sides": ("0", "0", "1em", "0"),
+            "margin-bottom": "2em",
+        },
+    }
+    para, after = extract_blocks_from_html(
+        _doc(
+            '<div class="outer"><div class="inner"><p>Inside.</p></div></div>'
+            "<p>After.</p>"
+        ),
+        style_resolver=_css_by_class(rules),
+    )
+    assert para["margin_below"] == 4.0
+    assert not after.get("margin_above")
+
+
+@pytest.mark.unit
+def test_a_margin_inside_two_top_paddings_is_counted_once():
+    """The top-side twin: outer padding-top, then the inner padding-top
+    and margin-top, 1em + 2em + 1em above the paragraph. Counted twice,
+    the gap was 6em."""
+    rules = {
+        "outer": {"padding-sides": ("1em", "0", "0", "0")},
+        "inner": {
+            "padding-sides": ("1em", "0", "0", "0"),
+            "margin-top": "2em",
+        },
+    }
+    before, para = extract_blocks_from_html(
+        _doc(
+            "<p>Before.</p>"
+            '<div class="outer"><div class="inner"><p>Inside.</p></div></div>'
+        ),
+        style_resolver=_css_by_class(rules),
+    )
+    assert para["margin_above"] == 4.0
+    assert not before.get("margin_below")
+
+
+@pytest.mark.unit
 def test_a_link_inside_a_link_takes_the_inner_target():
     """Nested links are invalid XHTML, but the WordDumb plugin writes them: a
     run carried both targets and the hash order picked one (#317). The inner
@@ -9242,6 +9289,24 @@ def test_a_split_cells_weight_and_ids_stay_its_own():
     assert "cid" in texts["Heavy"]["anchor_ids"] or "c.xhtml#cid" in (
         texts["Heavy"].get("anchor_keys") or texts["Heavy"]["anchor_ids"]
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("weight", "bold"), [("500", None), ("600", True)])
+def test_a_split_cells_bold_starts_at_weight_600(weight, bold):
+    """A row split round a table (#681): kfxgen counts `font-weight: 600`
+    and up as bold, so the cell's own text is bold; 500 is not.
+    Guards the boundary: at 601 a 600 cell printed in the regular weight."""
+    body = f"<table><tr><td class='w'>Heavy{_INNER}</td><td>other</td></tr></table>"
+
+    def resolver(elem):
+        return {"font-weight": weight} if elem.get("class") == "w" else {}
+
+    blocks = extract_blocks_from_html(
+        _doc(body), native_tables=True, style_resolver=resolver, base_href="c.xhtml"
+    )
+    texts = {b["text"]: b for b in blocks if b.get("type") is None}
+    assert (texts["Heavy"].get("block_style") or {}).get("bold") is bold
 
 
 @pytest.mark.unit

@@ -402,6 +402,43 @@ def test_headings_list_items_and_cells_get_the_run_too(tmp_path):
 
 
 @pytest.mark.unit
+def test_a_styled_link_in_an_italic_direction_run_stays_italic(tmp_path):
+    # #715: a run layered on others starts from their slant. A superscript
+    # link inside <i><span dir> is layered on the span's run, which carries
+    # the italic; losing that layer left the italic (`$12`) out of the
+    # link's run, which lies inside the span's.
+    body = (
+        f"<p>R01 {AR} <i><span dir='ltr'>ITALDIR <a href='#t'><sup>SUPLINK</sup>"
+        f"</a> tail</span></i> {AR3}</p><p id='t'>R02 target</p>"
+    )
+    runs = _book(tmp_path, body)["R01"]
+    assert runs[0][0] == "ITALDIR SUPLINK tail" and runs[0][1]["$12"] == "$382"
+    assert runs[1] == ("SUPLINK", {"$12": "$382", "$13": "$350", "link": True})
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "inner",
+    [
+        "<a href='#t'><sup>SUPLINK</sup></a> tail",
+        "ITALDIR <a href='#t'><sup>SUPLINK</sup></a>",
+    ],
+    ids=["link-first", "link-last"],
+)
+def test_a_styled_link_at_either_end_of_an_italic_direction_run_stays_italic(
+    tmp_path, inner
+):
+    # The same layering when the link starts or ends where the span's run
+    # does: a run sharing an edge with the one under it still sits inside it.
+    body = (
+        f"<p>R01 {AR} <i><span dir='ltr'>{inner}</span></i> {AR3}</p>"
+        "<p id='t'>R02 target</p>"
+    )
+    link = [r for r in _book(tmp_path, body)["R01"] if r[0] == "SUPLINK"]
+    assert link and link[0][1].get("$12") == "$382"
+
+
+@pytest.mark.unit
 def test_a_direction_only_run_carries_only_its_keys(tmp_path):
     # Previewer's run style for <span dir> holds the direction keys and no
     # weight or style, which would override a bold or italic paragraph's.

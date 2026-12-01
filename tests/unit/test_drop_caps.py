@@ -238,6 +238,21 @@ def test_a_two_letter_span_initial_is_two_characters():
 
 
 @pytest.mark.unit
+@pytest.mark.parametrize(
+    "before",
+    ['<a id="page_7"></a>', '<span><a id="ch1"></a></span>'],
+    ids=["empty-anchor", "empty-anchor-in-a-span"],
+)
+def test_an_empty_anchor_before_a_span_initial_still_drops_it(before):
+    # A page-number or contents target can sit empty in front of the
+    # first letter; it holds no text, so the initial still drops. Stopping
+    # the search at it wrote no drop cap.
+    body = f'<p>{before}<span class="dc">O</span>' + REST + "</p>"
+    (b,) = _blocks(body, _resolver(css={"dc": _span_cap()}))
+    assert b["block_style"].get("drop_cap") == 1
+
+
+@pytest.mark.unit
 def test_a_floated_span_after_text_is_not_an_initial():
     # The text before it opens on the span's letter, as the paragraph would.
     body = '<p>O, <span class="dc">O</span>' + REST + "</p>"

@@ -206,6 +206,32 @@ def test_one_turned_inside_another_keeps_its_text():
 
 
 @pytest.mark.parametrize(
+    "inner",
+    ['<span id="h">12</span>', '<b><span id="h">12</span></b>'],
+    ids=["child", "grandchild"],
+)
+def test_a_horizontal_span_inside_a_vertical_one_keeps_its_text(inner):
+    # A vertical span in a horizontal block, holding horizontal digits
+    # (縦<span>12</span>字), as the marking gives it: the vertical span is
+    # marked, and so is the horizontal one inside it, at any depth. The inner
+    # mark must be dropped with the outer's, or the digits become a second
+    # turned placeholder nested inside the first.
+    root = etree.fromstring(
+        f'<html xmlns="{XHTML}"><body><p>Line <span id="v">縦{inner}'
+        "字</span> end.</p></body></html>"
+    )
+    for e in root.iter():
+        if isinstance(e.tag, str):
+            e.set(_conv._V_AUTHOR, "")
+    root.find(f".//{{{XHTML}}}span[@id='v']").set(_conv._VERTICAL, "1")
+    root.find(f".//{{{XHTML}}}span[@id='h']").set(_conv._HORIZONTAL, "1")
+    (block,) = _conv.extract_blocks_from_html(root, style_resolver=_resolver(CSS))
+    assert block["text"] == "Line ￼ end."
+    ((at, (_serial, mode, text, spans)),) = _turns(block)
+    assert (at, mode, text, spans) == (5, "vertical", "縦12字", ())
+
+
+@pytest.mark.parametrize(
     "body",
     [
         # QA's Q765 Y06: display: block keeps its own lines, as on main.
@@ -239,3 +265,13 @@ def test_a_quote_and_a_label_are_turned():
     (block,) = _paragraphs('<p>前<label id="t1">LB</label>後。</p>', _conv._HORIZONTAL)
     ((_at, (_serial, _mode, text, _spans)),) = _turns(block)
     assert text == "LB"
+
+
+def test_a_turned_quote_opens_with_its_opening_mark():
+    # In English the marks differ: a turned <q> opening with its closing
+    # mark read ”AB‘C’”. Without a language both marks are '"', which hid it.
+    (block,) = _paragraphs(
+        '<p lang="en">x<q id="t1">AB<q>C</q></q>y</p>', _conv._HORIZONTAL
+    )
+    ((_at, (_serial, _mode, text, _spans)),) = _turns(block)
+    assert text == "“AB‘C’”"
