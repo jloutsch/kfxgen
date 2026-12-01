@@ -143,7 +143,7 @@ def test_rows_of_only_a_no_break_space_dont_hide_the_title(
 
 @pytest.mark.parametrize(
     "spacer",
-    ["​", "﻿", "\xa0​", "* * *"],
+    ["\u200b", "\ufeff", "\xa0\u200b", "* * *"],
     ids=["zero-width-space", "byte-order-mark", "nbsp-and-zero-width", "asterisks"],
 )
 @pytest.mark.parametrize(
@@ -161,6 +161,20 @@ def test_rows_with_no_letter_or_digit_dont_hide_the_title(
     texts = _chapter_texts(tmp_path, blocks, title="Chapter Four")
     assert not [t for t in texts if t.startswith("H:")]
     assert texts.count("Chapter Four") == 1
+
+
+@pytest.mark.parametrize("spacers", [0, 1, 3])
+def test_a_title_row_with_a_blank_first_cell_is_read_whole(tmp_path, spacers):
+    # Every cell of a row is read for its words: a title row whose first
+    # cell is blank is no spacer (#828 review).
+    blocks = [
+        _table_block([[NBSP]] * spacers + [[NBSP, "Chapter Four"]]),
+        _para("Body."),
+    ]
+    assert _chapter_texts(tmp_path, blocks, title="Chapter Four") == [
+        "Chapter Four",
+        "Body.",
+    ]
 
 
 def test_a_row_of_only_digits_is_a_line_of_the_title(tmp_path):
