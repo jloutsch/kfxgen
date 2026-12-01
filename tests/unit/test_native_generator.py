@@ -5592,8 +5592,9 @@ def test_a_boxed_table_printing_the_title_is_kept_with_its_keys():
         [{"title": "One", "text": box["text"], "blocks": [box]}]
     )
     chunks = ch["all_chunks"]
-    # Dropped, the box opens with nothing: kfxgen's heading prints "One"
-    # instead, so the texts alone read the same either way.
+    # When the title check misses the table, the cut drops it and kfxgen's
+    # heading prints "One" above the box, so the texts alone read the same
+    # as when it is kept.
     opened = [c.get("node") for c in chunks if c.get("type") == "open"]
     assert opened[:2] == ["box", "table"]
     assert "row" in opened
@@ -5650,7 +5651,8 @@ def test_a_contents_page_opening_with_a_title_table_keeps_its_heading():
     # A contents page (one with links to its entries) opening with a table
     # that prints "Contents": the #470 rule that keeps the table in place
     # of kfxgen's heading leaves contents pages out, and "Contents" prints
-    # first. Applied to a contents page, the rule left it with no heading.
+    # first. Applied to a contents page, the rule would leave it with no
+    # heading.
     gen = NativeKFXGenerator()
     gen._resolved_image_refs = set()
     gen.image_resources = {}
