@@ -206,3 +206,72 @@ def test_a_row_of_only_digits_is_a_line_of_the_title(tmp_path):
 )
 def test_other_openings_are_unchanged(tmp_path, blocks, texts):
     assert _chapter_texts(tmp_path, blocks()) == texts
+
+
+@pytest.mark.parametrize(
+    ("title", "rows"),
+    [
+        ("* * *", [["* * *"]]),
+        ("* * *", [[NBSP], ["* * *"]]),
+        ("\u2014", [["\u2014"]]),
+        ("\xa7", [["\xa7"]]),
+    ],
+    ids=["asterisks", "asterisks-after-spacer", "em-dash", "section-sign"],
+)
+def test_a_title_with_no_letter_or_digit_prints_once_from_its_table(
+    tmp_path, title, rows
+):
+    # A row with no letter or digit is no line of a worded title (#827), but
+    # it can be the whole of a title that has none: the table prints it, and
+    # kfxgen no heading of its own (#830).
+    blocks = [_table_block(rows), _para("Body.")]
+    assert _chapter_texts(tmp_path, blocks, title=title) == [title, "Body."]
+
+
+def test_a_table_of_spacers_under_an_empty_title_is_kept():
+    # No title to print and nothing in the table but spacer rows: the table
+    # stays as the book has it, and no heading is written (#824).
+    from kfxgen.native_generator import NativeKFXGenerator
+
+    blocks = [_table_block([[NBSP], [NBSP]]), _para("Body.")]
+    gen = NativeKFXGenerator()
+    gen._resolved_image_refs = set()
+    gen.image_resources = {}
+    chunks = gen._build_chapter_content(
+        [
+            {
+                "title": "",
+                "text": "\n\n".join(b["text"] for b in blocks),
+                "blocks": blocks,
+            }
+        ]
+    )["all_chunks"]
+    assert [c.get("node") for c in chunks if c.get("type") == "open"][:1] == ["table"]
+    assert [
+        c["text"] for c in chunks if c.get("type") == "text" and c["text"].strip()
+    ] == ["Body."]
+
+
+@pytest.mark.parametrize(
+    ("rows", "texts"),
+    [
+        # The first row with words isn't the title: kfxgen's heading, though
+        # a later row prints it.
+        (
+            [["Name", "Age"], ["Chapter Four"]],
+            ["H:Chapter Four", "Name", "Age", "Chapter Four", "Body."],
+        ),
+        # Nothing but spacer rows: no row prints the title, so kfxgen does.
+        ([[NBSP], [NBSP]], ["H:Chapter Four", "Body."]),
+        # The title and more, after a blank first cell: read past its
+        # leading space, as one row (#830 review of the row read).
+        (
+            [[NBSP, "Chapter Four", "S4 page twelve"]],
+            ["Chapter Four", "S4 page twelve", "Body."],
+        ),
+    ],
+    ids=["worded-row-first", "spacers-only", "blank-first-cell-and-more"],
+)
+def test_the_title_row_is_the_first_row_with_words(tmp_path, rows, texts):
+    blocks = [_table_block(rows), _para("Body.")]
+    assert _chapter_texts(tmp_path, blocks, title="Chapter Four") == texts

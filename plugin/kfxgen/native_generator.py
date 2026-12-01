@@ -1553,11 +1553,17 @@ def _drop_box_lines(box, path):
 
 
 def _table_opens_with_title(block, title):
-    """Whether a native table's first row with text opens with `title`, as
-    the rows build read it as the chapter's first paragraph (#219)."""
+    """Whether a native table's first row with words opens with `title`, as
+    the rows build read it as the chapter's first paragraph (#219). A row
+    before it with text but no letter or digit is passed over (#827),
+    unless it is the title itself: one such as `* * *` has none (#830)."""
     rows = block["table"]["rows"]
-    j = next((j for j in _source_order(rows) if _row_has_text(rows[j])), None)
-    return j is not None and _opens_with_title(_row_text(rows[j]).lstrip(), title)
+    for j in _source_order(rows):
+        if _opens_with_title(_row_text(rows[j]).lstrip(), title):
+            return True
+        if _row_has_text(rows[j]):
+            return False
+    return False
 
 
 def _print_book_heading(heading_chunk, block, title):
