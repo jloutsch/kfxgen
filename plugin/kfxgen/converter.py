@@ -92,7 +92,11 @@ from .inline_style import (
     number as _number,
 )
 from .math_draw import draw as draw_math
-from .native_generator import NativeKFXGenerator
+from .native_generator import (
+    NativeKFXGenerator,
+    validate_asin,
+    validate_cde_content_type,
+)
 from .page_scale import VERTICAL_PT, HORIZONTAL_PT, em_percent, page_pt, page_width
 
 _ITALIC_TAGS = {"em", "i"}
@@ -9979,6 +9983,22 @@ def _book_landmarks_for(oeb_book, opts):
     return marks
 
 
+def _book_identity_for(opts):
+    """Resolve ``(cde_content_type, asin)`` from conversion options (#800).
+
+    Test doubles such as ``MagicMock`` expose non-string attributes, so only
+    real string values are read; omitted or empty values fall back to
+    ``("PDOC", None)`` so default output stays byte-identical.
+    """
+    raw_type = getattr(opts, "kfxgen_book_type", None)
+    book_type = validate_cde_content_type(
+        raw_type if isinstance(raw_type, str) and raw_type else "PDOC"
+    )
+    raw_asin = getattr(opts, "kfxgen_asin", None)
+    asin = validate_asin(raw_asin if isinstance(raw_asin, str) else None)
+    return book_type, asin
+
+
 def _book_page_list(oeb_book):
     """The book's print page breaks, as (label, link key) in the book's
     order, as Kindle Previewer 4.0.3 takes them: an EPUB 3 nav `page-list`,
@@ -10521,12 +10541,15 @@ def convert_oeb_to_kfx(oeb_book, output_path, opts, log):
 
     # Generate KFX
     log.info("Generating KFX file...")
+    cde_content_type, asin = _book_identity_for(opts)
     gen = NativeKFXGenerator()
     with page_width(pt):
         gen.generate_full_book(
             title=metadata["title"],
             author=metadata["author"],
             chapters=chapters,
+            asin=asin,
+            cde_content_type=cde_content_type,
             output_path=output_path,
             cover_image=cover_image,
             images=images,  # ISSUE-4 INVESTIGATION (image rendering)

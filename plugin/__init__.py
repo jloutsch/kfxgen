@@ -106,6 +106,27 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
                 "characters, so the Kindle can show pages and Go To Page."
             ),
         ),
+        OptionRecommendation(
+            name="kfxgen_book_type",
+            recommended_value="PDOC",
+            choices=["PDOC", "EBOK"],
+            help=(
+                "Book type written to cde_content_type: PDOC (personal "
+                "document, default) or EBOK (book, needed for X-Ray and Word "
+                "Wise). A book marked EBOK with an ASIN Amazon's store does "
+                "not know can show a grey cover on the Kindle, and the Kindle "
+                "replaces a cover thumbnail written for it once it goes online."
+            ),
+        ),
+        OptionRecommendation(
+            name="kfxgen_asin",
+            recommended_value="",
+            help=(
+                "10-character ASIN (A-Z and 0-9) written to both ASIN and "
+                "content_id so a side-loaded X-Ray file can match the book. "
+                "When empty, kfxgen keeps the digest it makes itself."
+            ),
+        ),
     }
 
     # --- Customization (Preferences -> Plugins -> Customize) ---
@@ -191,6 +212,13 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
         """
         log.info("kfxgen v{}.{}.{} - Starting conversion".format(*self.version))
         self._apply_prefs(opts, log)
+
+        # Validate user-supplied book type / ASIN before entering the fallback
+        # wrapper so a malformed --kfxgen-asin fails fast instead of invoking
+        # Kindle Previewer (#800).
+        from .kfxgen.converter import _book_identity_for
+
+        _book_identity_for(opts)
 
         import traceback
 
