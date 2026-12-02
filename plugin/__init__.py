@@ -172,6 +172,9 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
             if prefs["disable_approximate_pages"]:
                 opts.kfxgen_disable_approximate_pages = True
                 log.info("  Estimated page numbers off, by plugin setting")
+            if prefs.get("book_type", "PDOC") == "EBOK":
+                opts.kfxgen_book_type = "EBOK"
+                log.info("  Book type set to EBOK, by plugin setting")
         except Exception as e:
             log.warn("Could not read kfxgen plugin settings ({})".format(e))
 

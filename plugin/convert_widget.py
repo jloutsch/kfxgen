@@ -23,6 +23,16 @@ class KFXOutputWidget(Widget):
     def __init__(self, parent, get_option, get_help, db=None, book_id=None):
         Widget.__init__(self, parent, ["kfxgen_book_type", "kfxgen_asin"])
         self.initialize_options(get_option, get_help, db, book_id)
+        try:
+            from calibre_plugins.kfxgen.prefs import prefs
+
+            if (
+                self.opt_kfxgen_book_type.currentText() == "PDOC"
+                and prefs.get("book_type", "PDOC") == "EBOK"
+            ):
+                self.opt_kfxgen_book_type.setCurrentText("EBOK")
+        except Exception:  # noqa: BLE001
+            pass
         self.opt_kfxgen_book_type.currentTextChanged.connect(self._sync_asin_enabled)
         self._sync_asin_enabled()
 

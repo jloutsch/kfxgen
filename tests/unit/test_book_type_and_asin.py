@@ -161,3 +161,21 @@ def test_plugin_exposes_gui_configuration_widget(plugin_module, monkeypatch):  #
     widget = plugin.gui_configuration_widget("parent", "get_opt", "get_help", "db", 1)
     assert isinstance(widget, _FakeWidget)
     assert calls == [("parent", "get_opt", "get_help", "db", 1)]
+
+
+def test_customize_setting_sets_ebok(plugin_module, monkeypatch):  # noqa: F811
+    from tests.unit.test_open_at_cover import _Log, _prefs
+
+    _prefs(monkeypatch, book_type="EBOK")
+    opts = SimpleNamespace(kfxgen_book_type="PDOC")
+    plugin_module.KFXGenOutputPlugin()._apply_prefs(opts, _Log())
+    assert opts.kfxgen_book_type == "EBOK"
+
+
+def test_customize_setting_pdoc_leaves_option(plugin_module, monkeypatch):  # noqa: F811
+    from tests.unit.test_open_at_cover import _Log, _prefs
+
+    _prefs(monkeypatch, book_type="PDOC")
+    opts = SimpleNamespace(kfxgen_book_type="PDOC")
+    plugin_module.KFXGenOutputPlugin()._apply_prefs(opts, _Log())
+    assert opts.kfxgen_book_type == "PDOC"
