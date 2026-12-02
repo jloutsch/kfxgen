@@ -122,14 +122,21 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
             name="kfxgen_asin",
             recommended_value="",
             help=(
-                "10-character ASIN (A-Z and 0-9) written to both ASIN and "
-                "content_id so a side-loaded X-Ray file can match the book. "
-                "When empty, kfxgen keeps the digest it makes itself."
+                "Optional 10-character ASIN (A-Z and 0-9) written to both ASIN "
+                "and content_id so a side-loaded X-Ray file can match the "
+                "book. Leave empty to keep kfxgen's generated digest."
             ),
         ),
     }
 
     # --- Customization (Preferences -> Plugins -> Customize) ---
+
+    def gui_configuration_widget(
+        self, parent, get_option_by_name, get_option_help, db, book_id
+    ):
+        from calibre_plugins.kfxgen.convert_widget import KFXOutputWidget
+
+        return KFXOutputWidget(parent, get_option_by_name, get_option_help, db, book_id)
 
     def is_customizable(self):
         return True

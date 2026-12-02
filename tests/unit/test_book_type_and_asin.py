@@ -139,3 +139,25 @@ def test_plugin_convert_fails_fast_on_invalid_asin(plugin_module, monkeypatch): 
 
     with pytest.raises(ValueError, match="ASIN"):
         plugin.convert(None, "out.kfx", None, opts, log)
+
+
+def test_plugin_exposes_gui_configuration_widget(plugin_module, monkeypatch):  # noqa: F811
+    import sys
+    import types
+
+    calls = []
+
+    class _FakeWidget:
+        def __init__(self, *args):
+            calls.append(args)
+
+    mod = types.ModuleType("calibre_plugins.kfxgen.convert_widget")
+    mod.KFXOutputWidget = _FakeWidget
+    for name in ("calibre_plugins", "calibre_plugins.kfxgen"):
+        monkeypatch.setitem(sys.modules, name, types.ModuleType(name))
+    monkeypatch.setitem(sys.modules, "calibre_plugins.kfxgen.convert_widget", mod)
+
+    plugin = plugin_module.KFXGenOutputPlugin()
+    widget = plugin.gui_configuration_widget("parent", "get_opt", "get_help", "db", 1)
+    assert isinstance(widget, _FakeWidget)
+    assert calls == [("parent", "get_opt", "get_help", "db", 1)]
