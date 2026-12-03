@@ -105,6 +105,9 @@ def test_converter_resolves_book_identity_from_opts():
     assert _conv._book_identity_for(SimpleNamespace()) == ("PDOC", None)
     assert _conv._book_identity_for(MagicMock()) == ("PDOC", None)
     assert _conv._book_identity_for(
+        SimpleNamespace(kfxgen_book_type="default", kfxgen_asin="")
+    ) == ("PDOC", None)
+    assert _conv._book_identity_for(
         SimpleNamespace(kfxgen_book_type="PDOC", kfxgen_asin="")
     ) == ("PDOC", None)
     assert _conv._book_identity_for(
@@ -121,8 +124,8 @@ def test_plugin_declares_book_type_and_asin_options(plugin_module):  # noqa: F81
     recs = {r.name: r for r in plugin_module.KFXGenOutputPlugin.options}
 
     book_type = recs["kfxgen_book_type"]
-    assert book_type.recommended_value == "PDOC"
-    assert book_type.choices == ["PDOC", "EBOK"]
+    assert book_type.recommended_value == "default"
+    assert book_type.choices == ["default", "PDOC", "EBOK"]
     assert "grey cover" in book_type.help.lower()
     assert "online" in book_type.help.lower()
 
@@ -163,19 +166,28 @@ def test_plugin_exposes_gui_configuration_widget(plugin_module, monkeypatch):  #
     assert calls == [("parent", "get_opt", "get_help", "db", 1)]
 
 
-def test_customize_setting_sets_ebok(plugin_module, monkeypatch):  # noqa: F811
+def test_customize_setting_sets_ebok_when_option_is_default(plugin_module, monkeypatch):  # noqa: F811
+    from tests.unit.test_open_at_cover import _Log, _prefs
+
+    _prefs(monkeypatch, book_type="EBOK")
+    opts = SimpleNamespace(kfxgen_book_type="default")
+    plugin_module.KFXGenOutputPlugin()._apply_prefs(opts, _Log())
+    assert opts.kfxgen_book_type == "EBOK"
+
+
+def test_explicit_pdoc_overrides_customize_ebok(plugin_module, monkeypatch):  # noqa: F811
     from tests.unit.test_open_at_cover import _Log, _prefs
 
     _prefs(monkeypatch, book_type="EBOK")
     opts = SimpleNamespace(kfxgen_book_type="PDOC")
     plugin_module.KFXGenOutputPlugin()._apply_prefs(opts, _Log())
-    assert opts.kfxgen_book_type == "EBOK"
+    assert opts.kfxgen_book_type == "PDOC"
 
 
-def test_customize_setting_pdoc_leaves_option(plugin_module, monkeypatch):  # noqa: F811
+def test_customize_setting_pdoc_leaves_default_as_pdoc(plugin_module, monkeypatch):  # noqa: F811
     from tests.unit.test_open_at_cover import _Log, _prefs
 
     _prefs(monkeypatch, book_type="PDOC")
-    opts = SimpleNamespace(kfxgen_book_type="PDOC")
+    opts = SimpleNamespace(kfxgen_book_type="default")
     plugin_module.KFXGenOutputPlugin()._apply_prefs(opts, _Log())
     assert opts.kfxgen_book_type == "PDOC"

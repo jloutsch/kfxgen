@@ -23,16 +23,6 @@ class KFXOutputWidget(Widget):
     def __init__(self, parent, get_option, get_help, db=None, book_id=None):
         Widget.__init__(self, parent, ["kfxgen_book_type", "kfxgen_asin"])
         self.initialize_options(get_option, get_help, db, book_id)
-        try:
-            from calibre_plugins.kfxgen.prefs import prefs
-
-            if (
-                self.opt_kfxgen_book_type.currentText() == "PDOC"
-                and prefs.get("book_type", "PDOC") == "EBOK"
-            ):
-                self.opt_kfxgen_book_type.setCurrentText("EBOK")
-        except Exception:  # noqa: BLE001
-            pass
         self.opt_kfxgen_book_type.currentTextChanged.connect(self._sync_asin_enabled)
         self._sync_asin_enabled()
 
@@ -40,7 +30,7 @@ class KFXOutputWidget(Widget):
         layout = QFormLayout(form)
 
         self.opt_kfxgen_book_type = QComboBox(form)
-        self.opt_kfxgen_book_type.addItems(list(VALID_CDE_CONTENT_TYPES))
+        self.opt_kfxgen_book_type.addItems(["default", *VALID_CDE_CONTENT_TYPES])
         layout.addRow("Book &type:", self.opt_kfxgen_book_type)
 
         self.opt_kfxgen_asin = QLineEdit(form)
@@ -49,10 +39,19 @@ class KFXOutputWidget(Widget):
         )
         layout.addRow("&ASIN:", self.opt_kfxgen_asin)
 
+    def _effective_book_type(self):
+        selected = self.opt_kfxgen_book_type.currentText()
+        if selected != "default":
+            return selected
+        try:
+            from calibre_plugins.kfxgen.prefs import prefs
+
+            return prefs.get("book_type", "PDOC")
+        except Exception:  # noqa: BLE001
+            return "PDOC"
+
     def _sync_asin_enabled(self):
-        self.opt_kfxgen_asin.setEnabled(
-            self.opt_kfxgen_book_type.currentText() == "EBOK"
-        )
+        self.opt_kfxgen_asin.setEnabled(self._effective_book_type() == "EBOK")
 
     def pre_commit_check(self):
         if not self.opt_kfxgen_asin.isEnabled():

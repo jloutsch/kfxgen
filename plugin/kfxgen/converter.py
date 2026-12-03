@@ -9992,7 +9992,9 @@ def _book_identity_for(opts):
     """
     raw_type = getattr(opts, "kfxgen_book_type", None)
     book_type = validate_cde_content_type(
-        raw_type if isinstance(raw_type, str) and raw_type else "PDOC"
+        raw_type
+        if isinstance(raw_type, str) and raw_type and raw_type != "default"
+        else "PDOC"
     )
     raw_asin = getattr(opts, "kfxgen_asin", None)
     asin = validate_asin(raw_asin if isinstance(raw_asin, str) else None)

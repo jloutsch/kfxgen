@@ -108,14 +108,16 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
         ),
         OptionRecommendation(
             name="kfxgen_book_type",
-            recommended_value="PDOC",
-            choices=["PDOC", "EBOK"],
+            recommended_value="default",
+            choices=["default", "PDOC", "EBOK"],
             help=(
-                "Book type written to cde_content_type: PDOC (personal "
-                "document, default) or EBOK (book, needed for X-Ray and Word "
-                "Wise). A book marked EBOK with an ASIN Amazon's store does "
-                "not know can show a grey cover on the Kindle, and the Kindle "
-                "replaces a cover thumbnail written for it once it goes online."
+                "Book type written to cde_content_type: default (use the "
+                "plugin Customize setting, which defaults to PDOC), PDOC "
+                "(personal document), or EBOK (book, needed for X-Ray and "
+                "Word Wise). A book marked EBOK with an ASIN Amazon's store "
+                "does not know can show a grey cover on the Kindle, and the "
+                "Kindle replaces a cover thumbnail written for it once it "
+                "goes online."
             ),
         ),
         OptionRecommendation(
@@ -172,9 +174,12 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
             if prefs["disable_approximate_pages"]:
                 opts.kfxgen_disable_approximate_pages = True
                 log.info("  Estimated page numbers off, by plugin setting")
-            if prefs.get("book_type", "PDOC") == "EBOK":
-                opts.kfxgen_book_type = "EBOK"
-                log.info("  Book type set to EBOK, by plugin setting")
+            current_book_type = getattr(opts, "kfxgen_book_type", "default")
+            if current_book_type in (None, "", "default"):
+                pref_book_type = prefs.get("book_type", "PDOC")
+                opts.kfxgen_book_type = pref_book_type
+                if pref_book_type == "EBOK":
+                    log.info("  Book type set to EBOK, by plugin setting")
         except Exception as e:
             log.warn("Could not read kfxgen plugin settings ({})".format(e))
 
