@@ -106,9 +106,39 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
                 "characters, so the Kindle can show pages and Go To Page."
             ),
         ),
+        OptionRecommendation(
+            name="kfxgen_book_type",
+            recommended_value="default",
+            choices=["default", "PDOC", "EBOK"],
+            help=(
+                "Book type written to cde_content_type: default (use the "
+                "plugin Customize setting, which defaults to PDOC), PDOC "
+                "(personal document), or EBOK (book, needed for X-Ray and "
+                "Word Wise). A book marked EBOK with an ASIN Amazon's store "
+                "does not know can show a grey cover on the Kindle, and the "
+                "Kindle replaces a cover thumbnail written for it once it "
+                "goes online."
+            ),
+        ),
+        OptionRecommendation(
+            name="kfxgen_asin",
+            recommended_value="",
+            help=(
+                "Optional 10-character ASIN (A-Z and 0-9) written to both ASIN "
+                "and content_id so a side-loaded X-Ray file can match the "
+                "book. Leave empty to keep kfxgen's generated digest."
+            ),
+        ),
     }
 
     # --- Customization (Preferences -> Plugins -> Customize) ---
+
+    def gui_configuration_widget(
+        self, parent, get_option_by_name, get_option_help, db, book_id
+    ):
+        from calibre_plugins.kfxgen.convert_widget import KFXOutputWidget
+
+        return KFXOutputWidget(parent, get_option_by_name, get_option_help, db, book_id)
 
     def is_customizable(self):
         return True
@@ -144,6 +174,12 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
             if prefs["disable_approximate_pages"]:
                 opts.kfxgen_disable_approximate_pages = True
                 log.info("  Estimated page numbers off, by plugin setting")
+            current_book_type = getattr(opts, "kfxgen_book_type", "default")
+            if current_book_type in (None, "", "default"):
+                pref_book_type = prefs.get("book_type", "PDOC")
+                opts.kfxgen_book_type = pref_book_type
+                if pref_book_type == "EBOK":
+                    log.info("  Book type set to EBOK, by plugin setting")
         except Exception as e:
             log.warn("Could not read kfxgen plugin settings ({})".format(e))
 
@@ -191,6 +227,13 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
         """
         log.info("kfxgen v{}.{}.{} - Starting conversion".format(*self.version))
         self._apply_prefs(opts, log)
+
+        # Validate user-supplied book type / ASIN before entering the fallback
+        # wrapper so a malformed --kfxgen-asin fails fast instead of invoking
+        # Kindle Previewer (#800).
+        from .kfxgen.converter import _book_identity_for
+
+        _book_identity_for(opts)
 
         import traceback
 

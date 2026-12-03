@@ -65,6 +65,31 @@ _SIZE_HINT_RE = re.compile(r"^([wh])=(\d+(?:\.\d+)?)(%|px|em|pt)?$")
 _CSS_PX_PER_UNIT = {"px": 1.0, "em": 16.0, "pt": 4.0 / 3.0}
 #: A length, as `_img_size_hint` and `_img_inline_extras` pass it.
 _LENGTH_RE = re.compile(r"^(\d+(?:\.\d+)?)(%|px|em|pt)?$")
+#: Valid book types for `cde_content_type` in `kindle_title_metadata` (#800).
+VALID_CDE_CONTENT_TYPES = ("PDOC", "EBOK")
+#: A supplied Kindle ASIN: 10 uppercase ASCII letters or digits (#800).
+_ASIN_RE = re.compile(r"[A-Z0-9]{10}")
+
+
+def validate_asin(asin):
+    """Validate a caller-supplied ASIN (#800).
+
+    Empty values (``None`` or ``""``) return ``None`` so the generator keeps
+    its deterministic digest. Any non-empty value must be 10 characters of
+    ``A-Z`` and ``0-9``; otherwise ``ValueError`` is raised.
+    """
+    if asin is None or asin == "":
+        return None
+    if not isinstance(asin, str) or not _ASIN_RE.fullmatch(asin):
+        raise ValueError(f"Invalid ASIN {asin!r}: must be 10 characters of A-Z and 0-9")
+    return asin
+
+
+def validate_cde_content_type(book_type):
+    """Validate ``cde_content_type`` (#800): ``'PDOC'`` or ``'EBOK'``."""
+    if not isinstance(book_type, str) or book_type not in VALID_CDE_CONTENT_TYPES:
+        raise ValueError(f"Invalid book type {book_type!r}: must be 'PDOC' or 'EBOK'")
+    return book_type
 
 
 def _up(pct):
@@ -3049,6 +3074,7 @@ class NativeKFXGenerator:
         publisher="kfxgen",
         authors=None,
         description=None,
+        cde_content_type="PDOC",
     ):
         """
         Builds Fragment $490 (Book Metadata). One author entry per author,
@@ -3115,7 +3141,12 @@ class NativeKFXGenerator:
             ),
             # Use ASIN as book_id/content_id for simplicity
             IonStruct(IS("$492"), "book_id", IS("$307"), asin),
-            IonStruct(IS("$492"), "cde_content_type", IS("$307"), "PDOC"),
+            IonStruct(
+                IS("$492"),
+                "cde_content_type",
+                IS("$307"),
+                validate_cde_content_type(cde_content_type),
+            ),
             IonStruct(IS("$492"), "content_id", IS("$307"), asin),
             *(
                 [IonStruct(IS("$492"), "description", IS("$307"), description)]
@@ -4908,6 +4939,7 @@ class NativeKFXGenerator:
         landmarks=None,
         page_list=None,
         approximate_pages=False,
+        cde_content_type="PDOC",
     ):
         """
         Generates a complete KFX book with metadata and content.
@@ -4989,6 +5021,9 @@ class NativeKFXGenerator:
         # Container ID: "CR!" prefix + 28-char alphanumeric tail. Reference
         # Calibre KFX uses this exact shape.
         container_id = "CR!" + _id_digest[:28]
+
+        asin = validate_asin(asin)
+        cde_content_type = validate_cde_content_type(cde_content_type)
 
         if asin is None:
             # 32-char uppercase alphanumeric (no prefix). Reference Calibre
@@ -5199,6 +5234,7 @@ class NativeKFXGenerator:
                 publisher=publisher,
                 authors=authors,
                 description=description,
+                cde_content_type=cde_content_type,
             )
         )
 
