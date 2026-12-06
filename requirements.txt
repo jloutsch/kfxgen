@@ -26,7 +26,7 @@ fonttools==4.63.0
 brotli==1.2.1
 
 # XML/HTML parsing
-lxml==6.1.0
+lxml==6.2.1
 
 # CSS parsing
 cssutils==2.15.0
