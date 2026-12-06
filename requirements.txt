@@ -21,7 +21,7 @@
 # has now grown past them, so `#103` would auto-link to an unrelated PR here.
 
 # Font manipulation
-fonttools==4.63.0
+fonttools==4.69.1
 # WOFF2 decompression for fontTools (#245); calibre bundles 1.2.0
 brotli==1.2.1
 
