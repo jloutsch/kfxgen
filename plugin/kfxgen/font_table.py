@@ -300,6 +300,20 @@ def _face_key(rule):
     )
 
 
+class _OnceLog:
+    """Passes each distinct warning on once: each chapter repeats the book's
+    @font-face rules, and one book logged 8 warnings 16,900 times (#840)."""
+
+    def __init__(self, log):
+        self._log = log
+        self._said = set()
+
+    def warn(self, msg):
+        if msg not in self._said:
+            self._said.add(msg)
+            self._log.warn(msg)
+
+
 def faces_from_rules(rules, manifest_lookup, log, max_font_bytes=MAX_FONT_BYTES):
     """Turn @font-face rule dicts + a manifest byte-lookup into Face objects.
 
@@ -312,6 +326,7 @@ def faces_from_rules(rules, manifest_lookup, log, max_font_bytes=MAX_FONT_BYTES)
     seen_hrefs = set()
     # Each chapter repeats the book's rules: unpack each WOFF once.
     unpacked = {}
+    log = _OnceLog(log)
     # Faces some rule gives as TTF/OTF. A rule giving one of them only as
     # WOFF adds nothing: as before #245, the TTF/OTF rule embeds it.
     sfnt_faces = {

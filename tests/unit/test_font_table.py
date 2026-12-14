@@ -150,6 +150,18 @@ def test_faces_from_rules_skips_rule_without_family():
     assert any("no font-family" in w for w in log.warns)
 
 
+def test_faces_from_rules_warns_once_per_repeated_rule():
+    # Each chapter repeats the book's rules; one library book logged 8
+    # warnings 16,900 times (#840).
+    log = _Log()
+    rule = {"font-family": "Gone", "src": "url(missing.ttf)"}
+    faces_from_rules(
+        [rule, dict(rule), {"src": "url(x.ttf)"}] * 2, _mk_manifest({}), log
+    )
+    assert len(log.warns) == 2
+    assert len(set(log.warns)) == 2
+
+
 def test_faces_from_rules_reads_kgcss_font_face_rules():
     # calibre 9.20.0 gives kgcss FontFaceRules: .style has get_value and no
     # getPropertyValue, and get_value returns "" for a missing key (#840).
