@@ -279,11 +279,14 @@ def emitted_name(css_family, weight, italic, taken):
 
 
 def rule_field(rule, key):
-    """Read an @font-face field from a css_parser CSSFontFaceRule OR a plain
-    dict. Returns the string value or None."""
+    """Read an @font-face field from a css_parser CSSFontFaceRule, a kgcss
+    FontFaceRule (calibre 9.20.0+, #840) OR a plain dict. Returns the string
+    value or None."""
     style = getattr(rule, "style", None)
     if style is not None and hasattr(style, "getPropertyValue"):
         return style.getPropertyValue(key) or None
+    if style is not None and hasattr(style, "get_value"):
+        return style.get_value(key) or None
     if hasattr(rule, "get"):
         return rule.get(key)
     return None
@@ -295,6 +298,20 @@ def _face_key(rule):
         parse_weight(rule_field(rule, "font-weight")),
         parse_style(rule_field(rule, "font-style")),
     )
+
+
+class _OnceLog:
+    """Passes each distinct warning on once: each chapter repeats the book's
+    @font-face rules, and one book logged 8 warnings 16,900 times (#840)."""
+
+    def __init__(self, log):
+        self._log = log
+        self._said = set()
+
+    def warn(self, msg):
+        if msg not in self._said:
+            self._said.add(msg)
+            self._log.warn(msg)
 
 
 def faces_from_rules(rules, manifest_lookup, log, max_font_bytes=MAX_FONT_BYTES):
@@ -309,6 +326,7 @@ def faces_from_rules(rules, manifest_lookup, log, max_font_bytes=MAX_FONT_BYTES)
     seen_hrefs = set()
     # Each chapter repeats the book's rules: unpack each WOFF once.
     unpacked = {}
+    log = _OnceLog(log)
     # Faces some rule gives as TTF/OTF. A rule giving one of them only as
     # WOFF adds nothing: as before #245, the TTF/OTF rule embeds it.
     sfnt_faces = {
@@ -323,6 +341,7 @@ def faces_from_rules(rules, manifest_lookup, log, max_font_bytes=MAX_FONT_BYTES)
     for rule in rules:
         family = normalize_family(rule_field(rule, "font-family"))
         if not family:
+            log.warn("  Skipping @font-face rule with no font-family")
             continue
         weight = parse_weight(rule_field(rule, "font-weight"))
         italic = parse_style(rule_field(rule, "font-style"))
