@@ -141,10 +141,47 @@ def test_faces_from_rules_dedups_same_href():
 
 
 def test_faces_from_rules_skips_rule_without_family():
+    log = _Log()
     faces = faces_from_rules(
-        [{"src": "url(f.ttf)"}], _mk_manifest({"f.ttf": b"\x00\x01\x00\x00"}), _Log()
+        [{"src": "url(f.ttf)"}], _mk_manifest({"f.ttf": b"\x00\x01\x00\x00"}), log
     )
     assert faces == []
+    # #840: a skip that logs nothing hid every font being dropped.
+    assert any("no font-family" in w for w in log.warns)
+
+
+def test_faces_from_rules_reads_kgcss_font_face_rules():
+    # calibre 9.20.0 gives kgcss FontFaceRules: .style has get_value and no
+    # getPropertyValue, and get_value returns "" for a missing key (#840).
+    class _Style:
+        def __init__(self, d):
+            self._d = d
+
+        def get_value(self, k):
+            return self._d.get(k, "")
+
+    class _Rule:
+        def __init__(self, d):
+            self.style = _Style(d)
+
+    rules = [
+        _Rule(
+            {
+                "font-family": '"Fam"',
+                "font-weight": "bold",
+                "font-style": "italic",
+                "src": "url(fonts/f.ttf)",
+            }
+        )
+    ]
+    manifest = _mk_manifest({"fonts/f.ttf": sfnt_of(b"yy")})
+    faces = faces_from_rules(rules, manifest, _Log())
+    assert len(faces) == 1
+    assert (
+        faces[0].css_family == "fam"
+        and faces[0].weight == 700
+        and faces[0].italic is True
+    )
 
 
 def test_faces_from_rules_reads_cssfontfacerule_style_objects():
