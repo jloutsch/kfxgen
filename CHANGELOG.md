@@ -1,5 +1,55 @@
 # Changelog
 
+## 5.25.0 — Fonts with calibre 9.20.0, lists, pictures, vertical books, cookbooks
+
+Twenty-eight changes since 5.24.0. Each was reviewed and tested through real calibre; the ones that change what a book shows were compared with Kindle Previewer 4.0.3's output for the same book.
+- Sixteen were checked on a Kindle Paperwhite (5.19.2); the vertical comic pages (#778) also on a Voyage (5.13.6) and an Oasis (5.18.2).
+- The font fix (#841) writes the same fonts, byte for byte, as a build that passed on the Voyage (5.13.6) in #379.
+- Nine change no book in the samples, or only very rare ones, and were not checked on a Kindle: #760, #791, #796, #797, #798, #799, #828, #831, #833.
+- Two were not checked on a Kindle as merged: #766, and #753 (replaced by #778).
+
+### Upgrade now if you use calibre 9.20.0
+
+With calibre 9.20.0, kfxgen 5.24.0 embeds none of a book's own fonts and logs nothing about it: the book shows in the Kindle's fonts. 5.25.0 embeds them again (#840, #841). Convert such books again after upgrading. In QA's sample of 200 library books, 49 gain their fonts and the other 151 are unchanged. A font kfxgen can't embed is now logged once per book instead of once per chapter.
+
+### What readers will notice
+
+**Lists**
+- Lists are written as Kindle list entries, so the Kindle draws the bullets and numbers, nested lists are indented, and the marker styles Previewer reads are kept (disc, square, circle, decimal, roman, alpha, greek, leading zero, armenian) (#768, #771). Before, the marker was typed into the text at the left margin.
+
+**Pictures**
+- A picture alone in its paragraph is placed as that paragraph places text (left, centred or right, with its indent and margins), as Previewer places it. Before, every such picture was centred (#769, #770).
+- Pictures side by side are one paragraph (#762, #766), and words around a picture are one paragraph with the picture among them (#757, #758), as Previewer writes them. An inline picture whose width or height alone is given in em is sized against the paragraph's font size.
+- A PNG with transparent areas is drawn onto white, as Previewer draws it. It stays a PNG (#783, #788).
+
+**Chapters and contents**
+- A TOC entry pointing at an id at the very end of a file, or at a rule that ends a file, starts the next file's chapter, so that chapter starts its own page (#772, #773, #774, #777). A heading above a TOC target, such as a Contents heading, opens that chapter instead of ending the one before (#776, #777).
+- A contents chapter whose link tables sit under its own TOC entries is kept as the book has it, instead of printing the contents twice (#782, #787).
+- A chapter that opens with a table printing its title shows the title once in three more cases: spacer rows of no-break spaces above the title row (#827, #828), a title with no letter or digit (#830, #831), and a table whose head rows come last or foot rows first (#832, #833).
+
+**Text and spacing**
+- A `<div>`, `<p>` or heading set `display: inline` runs into the words around it, as Project Gutenberg's books expect (#780, #784).
+- A `<span>`'s own left and right margins are written, so indented lines (as in cookbook ingredient lists) are indented (#781, #786).
+
+**Vertical Japanese books**
+- Percentages are measured against Previewer's 480pt page (#754).
+- Pictures in vertical text are sized by height, as Previewer sizes them (#761), and a picture in a horizontal block sits beside the vertical text instead of on a page of its own (#755).
+- A vertical block inside a horizontal one is vertical (#763); a horizontal item in a vertical list keeps the list's margins (#764); a horizontal word inside a vertical line is set across it (#765).
+- A fixed-layout book's (a comic's) pages set `vertical-rl` are written vertical (#752, #753, #778).
+
+### Under the hood
+- A run inside two links now links to the same target on every conversion (#759, #760).
+- A CSS value kfxgen can't read no longer drops its chapter (#792, #797), and a file nested deeper than any real book keeps its text (#794, #798).
+- An id after a rule at a table cell's end stays in its cell (#795, #796).
+- Rebuilding a contents page takes time in proportion to its entries (#789, #790, #791), and a line of many tabs is no longer slow (#793, #799).
+- A test now holds every new function in the plugin to 50 statements, and the 20 already over it at their current size (#838, #839).
+
+### Known differences from Previewer
+- **Opaque PNGs** stay PNG; Previewer writes every PNG as a JPEG (#783, by decision: its JPEGs are larger).
+- **Side-by-side inline boxes** stay separate paragraphs; Previewer writes a table row or padded runs (#785).
+- The vertical-book differences listed under 5.24.0 for percentages, horizontal spans, vertical text in horizontal blocks and list spacing are fixed above. The other differences listed under 5.24.0 are not addressed in this release.
+- Each PR lists its smaller differences under "Not covered".
+
 ## 5.24.0 — Right-to-left books, vertical Japanese books, links, rules, colours
 
 Twenty-three changes since 5.23.0. Each was reviewed, converted through real calibre and, where it changes what a book shows, compared with Kindle Previewer 4.0.3's output for the same book. Twenty-two were checked on a Kindle Paperwhite (5.19.2); the vertical-book change (#746) also on a Voyage (5.13.6). One was not checked on a Kindle: #719, which makes spacing the same from one conversion to the next and adds no new layout. The Oasis was not checked for this release.
