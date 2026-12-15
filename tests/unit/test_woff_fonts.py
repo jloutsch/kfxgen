@@ -327,7 +327,9 @@ def _with_metadata(flavor, size):
     flavor_data.metaData = b"\0" * size
     font.flavorData = flavor_data
     out = BytesIO()
-    font.save(out)
+    # No read-back pass: fontTools 4.69+ refuses to reopen a metadata
+    # block this compressible, which is the bomb the test needs (#837).
+    font.save(out, reorderTables=None)
     return out.getvalue()
 
 
