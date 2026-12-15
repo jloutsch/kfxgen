@@ -115,6 +115,19 @@ def number(text):
 #: Units read as one kfxgen writes, as Kindle Previewer 4.0.3 reads them
 #: (#486): 1in = 72pt, 1cm = 10mm, 1ex = 0.44em.
 _UNIT_AS = {"in": (72, "pt"), "cm": (10, "mm"), "ex": (0.44, "em")}
+_EX_RE = re.compile(r"\s*([-+]?(?:\d+(?:\.\d+)?|\.\d+))ex\s*", re.I)
+
+
+def ex_as_em(value):
+    """`value` with an ex length written in em, as `_UNIT_AS` reads it, else
+    `value` unchanged: a picture's size and vertical-align accept em, not ex
+    (#844, MathJax equations sized in ex)."""
+    m = _EX_RE.fullmatch(value or "")
+    n = number(m.group(1)) if m else None
+    if n is None:
+        return value
+    mag = f"{n * _UNIT_AS['ex'][0]:.4f}".rstrip("0").rstrip(".")
+    return f"{mag}em"
 
 
 #: Marker for an anchor's position within a paragraph's segment stream. The
