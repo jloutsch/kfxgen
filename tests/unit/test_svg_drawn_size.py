@@ -73,10 +73,11 @@ def _chapter(*tokens):
     return [{"title": "c", "blocks": [{"text": " ".join(tokens)}], "text": ""}]
 
 
-def test_an_svg_is_bounded_by_the_largest_em_size_its_pictures_draw():
+@pytest.mark.parametrize("sizes", [("w=1em", "w=2em"), ("w=2em", "w=1em")])
+def test_an_svg_is_bounded_by_the_largest_em_size_its_pictures_draw(sizes):
+    """Largest wins in either order, not the last one seen."""
     chapters = _chapter(
-        _make_img_token("img/m.svg", "d", "w=1em"),
-        _make_img_token("img/m.svg", "d", "w=2em"),
+        *(_make_img_token("img/m.svg", "d", s) for s in sizes),
         _make_img_token("img/t.svg", "t", "h=0.5em"),
     )
     assert _drawn_picture_px(chapters) == {
