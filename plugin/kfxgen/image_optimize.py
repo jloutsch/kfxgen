@@ -6,6 +6,7 @@ resize uses calibre.utils.img at runtime; outside Calibre (tests/CI) it is a
 no-op so it never breaks anything.
 """
 
+import math
 import os
 import struct
 import zlib
@@ -372,9 +373,13 @@ def gif_to_png(data, log=None):
     return out
 
 
-def svg_to_png(data, log=None, scale=2):
+def svg_to_png(data, log=None, scale=2, drawn=None):
     """Rasterise an SVG file to PNG at `scale` times its own size: (png, own
-    size), or None when that cannot be done here (#438, #440).
+    size), or None when that cannot be done here (#438, #440). `drawn`,
+    (width, height) in px with either None, bounds it by the largest size
+    the pages draw it at: a MathJax SVG states its size in its own units,
+    a thousand to the em, and drawn at a letter's height its PNG ran to
+    1920 px (#844).
 
     Kindle Previewer has no KFX form for it to copy: it refuses Enhanced
     Typesetting for a book with an `<img>` of an SVG file, and its MOBI keeps
@@ -402,7 +407,11 @@ def svg_to_png(data, log=None, scale=2):
             # `optimize_image` to shrink (#439 review). calibre's
             # `size.scale` fits the SVG inside the box, keeping its shape.
             box = min(scale * max(own), DEFAULT_MAX_DIM)
-            out = rasterize_svg(data, width=box, height=box)
+            w, h = (
+                min(box, max(1, math.ceil(d))) if d else box
+                for d in drawn or (None, None)
+            )
+            out = rasterize_svg(data, width=w, height=h)
         else:
             own = None
             out = rasterize_svg(data)

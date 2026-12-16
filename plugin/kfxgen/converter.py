@@ -90,6 +90,7 @@ from .inline_style import (
     with_run_margin,
     without_negative_opening_margin,
     number as _number,
+    ex_as_em,
 )
 from .math_draw import draw as draw_math
 from .native_generator import NativeKFXGenerator
@@ -1434,7 +1435,7 @@ def _img_size_hint(elem, style_resolver=None):
         raw = css.get(axis)
         if raw is None or raw == "":
             raw = elem.get(axis)
-        raw = str(raw or "").strip()
+        raw = ex_as_em(str(raw or "").strip())
         if raw and raw != "auto" and _img_size(raw):
             return f"{axis[0]}={raw}"
     return None
@@ -1459,10 +1460,10 @@ def _img_inline_extras(elem, style_resolver=None):
     vertical-align, a keyword or a length."""
     css = (style_resolver(elem) if style_resolver is not None else None) or {}
     out = []
-    raw = str(css.get("height") or elem.get("height") or "").strip()
+    raw = ex_as_em(str(css.get("height") or elem.get("height") or "").strip())
     if _img_size(raw):
         out.append(f"h={raw}")
-    valign = str(css.get("vertical-align") or "").strip().lower()
+    valign = ex_as_em(str(css.get("vertical-align") or "").strip().lower())
     if valign in _INLINE_VALIGNS or _INLINE_VALIGN_LENGTH_RE.match(valign):
         out.append(f"va={valign}")
     # A block picture's own side margins, which Previewer adds to its
@@ -10123,7 +10124,64 @@ def _extract_toc_with_hrefs(oeb_book, log):
     return toc_entries
 
 
-def extract_images_from_oeb(oeb_book, log, display_dims=None, own_size=()):
+#: Pixels per em to rasterise an SVG drawn in em: Previewer's em is 12pt and
+#: its px 0.45pt (#541), so 1em spans 26.7 px; twice that, as #440 draws an
+#: SVG at twice its size (#844).
+_SVG_PX_PER_EM = 2 * 12 / 0.45
+
+
+def _picture_basename(href):
+    """A picture's file name, as the generator matches a token to its
+    resource (`_img_basename`)."""
+    return href.split("#", 1)[0].rsplit("/", 1)[-1]
+
+
+def _drawn_picture_px(chapters):
+    """{basename: (width, height)} in px, either None: the largest em size the
+    chapters' picture tokens draw each picture at (#844). A picture any
+    token shows unsized, or sized otherwise than in em, is left out, so it
+    keeps its declared size."""
+    found, unsized, seen = {}, set(), set()
+
+    def strings(v):
+        if id(v) in seen:
+            return
+        if isinstance(v, str):
+            yield v
+        elif isinstance(v, (dict, list, tuple)):
+            seen.add(id(v))
+            for x in v.values() if isinstance(v, dict) else v:
+                yield from strings(x)
+
+    for text in strings(chapters):
+        for m in _IMG_TOKEN_RE.finditer(text):
+            base = _picture_basename(m.group(1))
+            hint = m.group(3) or ""
+            axis, _, value = hint.partition("=")
+            if (
+                axis not in ("w", "h")
+                or not value.endswith("em")
+                or value.endswith("rem")
+            ):
+                unsized.add(base)
+                continue
+            em = _number(value[:-2])
+            if em is None or em <= 0:
+                unsized.add(base)
+                continue
+            w, h = found.get(base, (None, None))
+            px = em * _SVG_PX_PER_EM
+            found[base] = (max(w or 0, px), h) if axis == "w" else (w, max(h or 0, px))
+    return {
+        base: tuple(d or None for d in dims)
+        for base, dims in found.items()
+        if base not in unsized
+    }
+
+
+def extract_images_from_oeb(
+    oeb_book, log, display_dims=None, own_size=(), drawn_px=None
+):
     """
     Walk OEB manifest for image/* items and return their raw bytes.
 
@@ -10139,6 +10197,9 @@ def extract_images_from_oeb(oeb_book, log, display_dims=None, own_size=()):
         own_size: hrefs of SVGs to draw at their own size: those shown in a
             table cell, where a picture has no style and its pixels are its
             size (#441 device check)
+        drawn_px: Optional {basename: (width, height)}, from
+            `_drawn_picture_px`: the most an SVG's pictures draw it at, so
+            it isn't rasterised past that (#844)
 
     Returns:
         dict: { href: bytes } for every image manifest item
@@ -10161,7 +10222,13 @@ def extract_images_from_oeb(oeb_book, log, display_dims=None, own_size=()):
                 # check below dropped every one without a word (#438).
                 raw = getattr(item, "bytes_representation", None)
                 scale = 1 if {href, unquote(href)} & set(own_size) else 2
-                drawn = svg_to_png(raw, log, scale) if raw else None
+                drawn = (
+                    svg_to_png(
+                        raw, log, scale, (drawn_px or {}).get(_picture_basename(href))
+                    )
+                    if raw
+                    else None
+                )
                 if drawn is None:
                     skipped_unsupported += 1
                     log.warn(f"  Skipping image {href!r}: SVG not rasterised")
@@ -10462,24 +10529,6 @@ def convert_oeb_to_kfx(oeb_book, output_path, opts, log):
     log.info("Extracting cover image...")
     cover_image, cover_href = extract_cover_image(oeb_book, log)
 
-    # ISSUE-4 INVESTIGATION (image rendering): re-enable body image
-    # emission with the new dedicated image style. Diagnostic build only
-    # — do not merge until Kindle device-test confirms images render.
-    log.info("Extracting body images... (#4 image-rendering investigation)")
-    display_dims = {}
-    images = extract_images_from_oeb(
-        oeb_book,
-        log,
-        display_dims=display_dims,
-        own_size=_pictures_in_table_cells(oeb_book),
-    )
-
-    cover_image, images = cmyk_to_rgb(cover_image, images, log)
-    cover_image, images = flatten_transparent(cover_image, images, log)
-    cover_image, images = _check_and_optimize(
-        cover_image, cover_href, images, opts, log
-    )
-
     # Extract structured chapters
     log.info("Extracting chapters...")
     native_tables = not getattr(opts, "kfxgen_disable_native_tables", False)
@@ -10515,6 +10564,24 @@ def convert_oeb_to_kfx(oeb_book, output_path, opts, log):
     total_chars = sum(len(ch["text"]) for ch in chapters)
     log.info(f"  Chapters: {len(chapters)}")
     log.info(f"  Total content: {total_chars:,} characters")
+
+    # After the chapters: an SVG is rasterised at the size their pictures
+    # draw it at (#844).
+    log.info("Extracting body images...")
+    display_dims = {}
+    images = extract_images_from_oeb(
+        oeb_book,
+        log,
+        display_dims=display_dims,
+        own_size=_pictures_in_table_cells(oeb_book),
+        drawn_px=_drawn_picture_px(chapters),
+    )
+
+    cover_image, images = cmyk_to_rgb(cover_image, images, log)
+    cover_image, images = flatten_transparent(cover_image, images, log)
+    cover_image, images = _check_and_optimize(
+        cover_image, cover_href, images, opts, log
+    )
 
     # Build embedded-font table (#15), unless the user disabled embedding.
     font_table = _font_table_for(oeb_book, opts, log)
