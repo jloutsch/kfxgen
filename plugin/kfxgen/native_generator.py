@@ -681,8 +681,8 @@ def _parse_size_hint(hint, column_px):
     Amazon's arithmetic, recovered from Kindle Previewer 3.106 output: a
     width length is divided by the text column (em at 16px, pt at 4/3px), a
     percentage is passed through, and either is capped at the column. A
-    height counts only as a percentage — a height in a length has no
-    reference output to copy, so it falls back to the pixel rule.
+    height counts here only as a percentage: a height in a length needs the
+    picture's shape, which `_image_size_key` has (#848).
     """
     m = _SIZE_HINT_RE.match(hint or "")
     if not m:
@@ -697,6 +697,19 @@ def _parse_size_hint(hint, column_px):
     if pct <= 0:
         return None
     return axis, round(min(100.0, pct), 3)
+
+
+def _height_as_width_pct(chunk, w, h):
+    """The width % for a `w`x`h` picture sized only by a height length, else
+    None. Kindle Previewer 4.0.3 gives it the width its shape makes, in
+    points (1em 12pt, 1px 0.45pt) over the page, capped at 100 (P848, #848).
+    Not a plain picture in vertical text: Previewer sizes those otherwise
+    (#761)."""
+    m = _SIZE_HINT_RE.match(chunk.get("size") or "")
+    if not (m and m.group(1) == "h" and w and h) or chunk.get("plain"):
+        return None
+    pt = float(m.group(2)) * _WIDTH_PT[m.group(3) or "px"]
+    return _up(pt * w / h / page_pt() * 100.0) if pt > 0 else None
 
 
 # O_NOFOLLOW is POSIX-only; on Windows it isn't defined. Degrade to 0 (no-op
@@ -7644,8 +7657,11 @@ class NativeKFXGenerator:
             hint = _parse_size_hint(c.get("size"), IMAGE_COLUMN_PX)
             if hint:
                 return hint
-            w, _h = resource_to_dims.get(c.get("resource"), (None, None))
-            return ("w", _image_width_pct(w) if w else 100.0)
+            w, h = resource_to_dims.get(c.get("resource"), (None, None))
+            return (
+                "w",
+                _height_as_width_pct(c, w, h) or (_image_width_pct(w) if w else 100.0),
+            )
 
         def _upright_lengths(c):
             """A picture's height and width as the markup gives them, each a
