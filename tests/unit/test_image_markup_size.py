@@ -187,6 +187,14 @@ class TestSizedImageStyles:
         assert _height_as_width_pct(chunk, 600, 400) is None
         assert _height_as_width_pct({"size": "h=2.64em"}, 600, 400) == 12.375
 
+    @pytest.mark.parametrize("hint", ["h=0%", "h=0", "h=0em"])
+    def test_a_zero_height_keeps_the_pixel_rule(self, hint):
+        # QA on #849: "h=0%" reached the height rule and failed the book
+        # (KeyError '%'); main converts it by the picture's pixels.
+        s = _style(_build(_token("p.jpg", hint), self.IMAGES), "s_img_w0")
+        assert _magnitude(s, "$56") == round(390 / 512 * 100, 3)
+        assert _height_as_width_pct({"size": hint}, 390, 625) is None
+
     def test_hint_parser_edges(self):
         # A height in a length needs the picture's shape, so the parser
         # leaves it to the generator (#848); a width is capped at the column.

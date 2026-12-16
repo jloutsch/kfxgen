@@ -706,9 +706,12 @@ def _height_as_width_pct(chunk, w, h):
     Not a plain picture in vertical text: Previewer sizes those otherwise
     (#761)."""
     m = _SIZE_HINT_RE.match(chunk.get("size") or "")
-    if not (m and m.group(1) == "h" and w and h) or chunk.get("plain"):
+    unit = (m.group(3) or "px") if m else None
+    if not (m and m.group(1) == "h" and w and h and unit in _WIDTH_PT):
+        return None  # a 0% height: `_parse_size_hint` left it (QA on #849)
+    if chunk.get("plain"):
         return None
-    pt = float(m.group(2)) * _WIDTH_PT[m.group(3) or "px"]
+    pt = float(m.group(2)) * _WIDTH_PT[unit]
     return _up(pt * w / h / page_pt() * 100.0) if pt > 0 else None
 
 
