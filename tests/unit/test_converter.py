@@ -10043,3 +10043,52 @@ def test_a_long_cell_is_one_paragraph_of_its_cell():
     long = "The tide went out over the flats. " * 180
     table, _ = _native_table(f"<table><tr><td>{long}</td></tr></table>")
     assert _cell(table, 0, 0)["text"].strip() == long.strip()
+
+
+#: (table attributes, the table's own CSS) → (collapse, spacing) as Kindle
+#: Previewer 4.0.6 writes them, from probe P850 (#850): spacing is
+#: (horizontal, vertical), each (number, unit); None keeps the default 0.9pt.
+_P850 = [
+    ("", {}, False, None),  # T01
+    ("", {"own-border-collapse": "collapse"}, True, None),  # T02
+    ("", {"own-border-collapse": "separate"}, False, None),  # T03
+    ('cellspacing="0"', {}, False, ((0, "$318"), (0, "$318"))),  # T04
+    ('cellspacing="5"', {}, False, ((2.25, "$318"), (2.25, "$318"))),  # T05
+    ('cellspacing="10"', {}, False, ((4.5, "$318"), (4.5, "$318"))),  # T06
+    ("", {"border-spacing": "0"}, False, ((0, "$318"), (0, "$318"))),  # T07
+    ("", {"border-spacing": "4px"}, False, ((1.8, "$318"), (1.8, "$318"))),  # T08
+    ("", {"border-spacing": "1em"}, False, ((1, "$308"), (1, "$308"))),  # T09
+    ("", {"border-spacing": "3pt"}, False, ((3, "$318"), (3, "$318"))),  # T10
+    ("", {"border-spacing": "4px 12px"}, False, ((1.8, "$318"), (5.4, "$318"))),  # T11
+    (  # T12: collapse keeps the spacing
+        'cellspacing="10"',
+        {"own-border-collapse": "collapse"},
+        True,
+        ((4.5, "$318"), (4.5, "$318")),
+    ),
+    ('cellspacing="0"', {"border-spacing": "6px"}, False, ((2.7, "$318"),) * 2),  # T15
+    ("", {"border-spacing": "1rem"}, False, None),  # T17: rem is not read
+    # calibre gives every table its own `border-spacing: 2px` (P850 T05)
+    ('cellspacing="5"', {"border-spacing": "2px"}, False, ((2.25, "$318"),) * 2),
+    ("", {"border-spacing": "2px"}, False, ((0.9, "$318"),) * 2),
+    ("", {"border-spacing": "0px"}, False, ((0, "$318"), (0, "$318"))),
+    ('cellspacing="x"', {}, False, None),
+    ("", {"border-spacing": "1px 2px 3px"}, False, None),
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("attrs, css, collapse, spacing", _P850)
+def test_a_table_keeps_its_border_collapse_and_spacing(attrs, css, collapse, spacing):
+    """#850: on the Paperwhite a collapsed table's borders broke between rows,
+    as kfxgen wrote every table separate and 0.9pt apart."""
+    table = _first_table(f"<table {attrs}><tr><td>a</td><td>b</td></tr></table>")
+    block = _conv._table_block(
+        table, style_resolver=lambda e: css if e is table else {}
+    )[1]["table"]
+    assert block.get("collapse", False) is collapse
+    got = block.get("spacing")
+    if spacing is None:
+        assert got is None
+    else:
+        assert [(pytest.approx(n), u) for n, u in got] == list(spacing)

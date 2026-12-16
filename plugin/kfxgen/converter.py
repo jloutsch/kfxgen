@@ -1243,6 +1243,10 @@ def _build_style_resolver(oeb_book, item, log, stylizer_factory=None):
                         st.get(f"padding-{side}") for side in _BORDER_SIDES
                     ),
                     "border-collapse": _computed_value(st, "border-collapse"),
+                    # A table's own, not inherited: Previewer reads only
+                    # those for its `$150` and cell spacing (P850, #850).
+                    "own-border-collapse": st.get("border-collapse"),
+                    "border-spacing": st.get("border-spacing"),
                     # Each side's border width as declared: calibre's computed
                     # value turns an em into points (#722).
                     "border-widths": tuple(
@@ -3972,6 +3976,36 @@ def _width_pct(elem, style_resolver):
     return _number(m.group(1)) if m else None
 
 
+#: A cell-spacing length as Kindle Previewer 4.0.6 writes it (P850, #850):
+#: px at 0.45pt, pt as it is, em kept in em; any other unit is not read.
+_SPACING_UNITS = {"px": (0.45, "$318"), "pt": (1.0, "$318"), "em": (1.0, "$308")}
+
+
+def _table_spacing(table, css):
+    """A table's own cell spacing, (horizontal, vertical), each (number,
+    unit), or None for Previewer's default 0.9pt: its CSS `border-spacing`
+    (one or two lengths), else its `cellspacing` attribute in px (#850)."""
+    declared = (css or {}).get("border-spacing")
+    m = re.fullmatch(r"\s*(\d+)\s*", table.get("cellspacing") or "")
+    # calibre's own stylesheet gives every table `border-spacing: 2px`, so
+    # the attribute must win over that value (P850 T04-T06).
+    # shortcut: an author's own `2px` beside a cellspacing loses to the
+    # attribute here, not in Previewer; upgrade if a book does that.
+    if m and declared in (None, "2px"):
+        return ((int(m.group(1)) * 0.45, "$318"),) * 2
+    if declared is None:
+        return None
+    out = []
+    for part in str(declared).split():
+        m = re.fullmatch(r"(\d+(?:\.\d+)?|\.\d+)([a-z]*)", part.lower())
+        unit = m and (m.group(2) or ("px" if float(m.group(1)) == 0 else None))
+        if unit not in _SPACING_UNITS:
+            return None
+        factor, symbol = _SPACING_UNITS[unit]
+        out.append((float(m.group(1)) * factor, symbol))
+    return tuple(out * 2)[:2] if len(out) in (1, 2) else None
+
+
 def _column_widths(table, style_resolver):
     """The table's column widths as Kindle Previewer writes them into $152
     (#264): ("col", [pct or None per column]) from <col>/<colgroup>, with
@@ -4913,6 +4947,9 @@ def _table_block(table, style_resolver=None, base_href=None, walk_cell=None):
             "anchor_ids": own,
             "rows": rows,
             "border": table_border,
+            # Its own border-collapse and cell spacing (#850).
+            "collapse": (table_css or {}).get("own-border-collapse") == "collapse",
+            "spacing": _table_spacing(table, table_css),
             "column_widths": _column_widths(table, style_resolver),
             # A percentage table width: without it the Kindle sizes the
             # table to its content and narrow columns' widths don't show.
