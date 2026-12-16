@@ -65,6 +65,20 @@ CASES = {
     "T18": (('cellspacing="2"', "", None), (False, (0.9, PT), (0.9, PT))),
     "T19": (("", "", "border-spacing:6px"), (False, (0.9, PT), (0.9, PT))),
     "T20": (("", "border-spacing:0.3em", None), (False, (0.3, EM), (0.3, EM))),
+    # QA on #852, each checked in Previewer 4.0.6: the book's own 2px beats
+    # a cellspacing, by a class rule (Q01, Q11) or a style attribute (Q13).
+    "Q01": (('class="c2" cellspacing="0"', "", None), (False, (0.9, PT), (0.9, PT))),
+    "Q11": (
+        ('class="c2" cellspacing="0"', "border-collapse:collapse", None),
+        (True, (0.9, PT), (0.9, PT)),
+    ),
+    "Q13": (
+        ('cellspacing="7"', "border-spacing:2px", None),
+        (False, (0.9, PT), (0.9, PT)),
+    ),
+    # calibre passes these on as written (QA on #852).
+    "N01": (("", "border-spacing:4PX", None), (False, (1.8, PT), (1.8, PT))),
+    "N02": (('cellspacing=" 5 "', "", None), (False, (2.25, PT), (2.25, PT))),
 }
 
 
@@ -112,7 +126,10 @@ def _build(path):
             "</spine></package>",
         )
         z.writestr("c.xhtml", _page())
-        z.writestr("s.css", "td { border: 2px solid black; padding: 0.25em }\n")
+        z.writestr(
+            "s.css",
+            "td { border: 2px solid black; padding: 0.25em }\n.c2 { border-spacing: 2px }\n",
+        )
 
 
 def _tables(kfx):

@@ -151,8 +151,9 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
         """Called by calibre on each file just before it flattens the CSS
         and renames the classes: note which elements the book itself
         classes `toc`, a printed contents listing (#329), the colour a
-        `:link` or `:visited` rule gives each link (#733), and in vertical
-        text which margins are the reading system's own (#247)."""
+        `:link` or `:visited` rule gives each link (#733), in vertical
+        text which margins are the reading system's own (#247), and which
+        tables the book gives their own `border-spacing` (#850)."""
         try:
             from .kfxgen.converter import mark_source_classes
 
@@ -174,6 +175,13 @@ class KFXGenOutputPlugin(OutputFormatPlugin):
                 mark_vertical_margins(item.data, stylizer)
         except Exception as e:
             log.warn("kfxgen: could not record vertical margins ({})".format(e))
+        try:
+            from .kfxgen.converter import mark_table_spacing
+
+            if hasattr(item.data, "iter"):
+                mark_table_spacing(item.data, stylizer)
+        except Exception as e:
+            log.warn("kfxgen: could not record table spacing ({})".format(e))
 
     def convert(self, oeb_book, output_path, input_plugin, opts, log):
         """

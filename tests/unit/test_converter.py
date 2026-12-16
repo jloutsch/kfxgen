@@ -10074,6 +10074,9 @@ _P850 = [
     ("", {"border-spacing": "0px"}, False, ((0, "$318"), (0, "$318"))),
     ('cellspacing="x"', {}, False, None),
     ("", {"border-spacing": "1px 2px 3px"}, False, None),
+    # calibre passes these on as written (QA on #852)
+    ("", {"border-spacing": "4PX"}, False, ((1.8, "$318"),) * 2),
+    ('cellspacing=" 5 "', {}, False, ((2.25, "$318"),) * 2),
 ]
 
 
@@ -10092,3 +10095,55 @@ def test_a_table_keeps_its_border_collapse_and_spacing(attrs, css, collapse, spa
         assert got is None
     else:
         assert [(pytest.approx(n), u) for n, u in got] == list(spacing)
+
+
+class _SpacingStylizer:
+    """calibre's Stylizer as `mark_table_spacing` reads it: `rules`, each
+    (specificity, _, declarations, selector, _), a 0 origin for the UA's."""
+
+    def __init__(self, rules):
+        self.rules = [(spec, None, decl, sel, None) for spec, decl, sel in rules]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "rules, table, own",
+    [
+        # calibre's UA rule alone: cellspacing wins over its 2px
+        (
+            [((0, 0, 0, 1), {"border-spacing": "2px"}, "table")],
+            '<table class="c2">',
+            False,
+        ),
+        # the book's rule (a calibre class from an earlier conversion): QA's Q01
+        (
+            [((1, 0, 1, 0), {"border-spacing": "2px"}, ".c2")],
+            '<table class="c2">',
+            True,
+        ),
+        # its style attribute: QA's Q13
+        ([], '<table style="border-spacing:2px">', True),
+        # a book rule for something else
+        ([((1, 0, 1, 0), {"color": "red"}, ".c2")], '<table class="c2">', False),
+    ],
+)
+def test_a_table_is_marked_when_the_book_sets_its_spacing(rules, table, own):
+    """#850, QA on #852: a book's own `border-spacing: 2px` beats a
+    `cellspacing` in Previewer 4.0.6; calibre's UA 2px does not."""
+    root = _doc(f"{table}<tr><td>a</td></tr></table>")
+    (tbl,) = [e for e in root.iter() if _conv._local_tag(e.tag) == "table"]
+    select = lambda text: [tbl] if text in ("table", ".c2") else []  # noqa: E731
+    _conv.mark_table_spacing(root, _SpacingStylizer(rules), select)
+    assert bool(tbl.get(_conv._OWN_SPACING)) is own
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "own, expected",
+    [(False, ((2.25, "$318"),) * 2), (True, ((0.9, "$318"),) * 2)],
+)
+def test_the_books_own_2px_beats_cellspacing(own, expected):
+    marked = f' {_conv._OWN_SPACING}="1"' if own else ""
+    table = _first_table(f'<table cellspacing="5"{marked}><tr><td>a</td></tr></table>')
+    got = _conv._table_spacing(table, {"border-spacing": "2px"})
+    assert [(pytest.approx(n), u) for n, u in got] == list(expected)

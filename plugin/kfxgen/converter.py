@@ -335,6 +335,40 @@ def mark_link_state_colours(root, stylizer, select=None):
             e.set(_SOURCE_LINK_COLOUR, value)
 
 
+#: On a table whose own `border-spacing` the book sets (#850).
+_OWN_SPACING = "data-kfxgen-own-spacing"
+
+
+def mark_table_spacing(root, stylizer, select=None):
+    """Mark each table whose `border-spacing` the book itself sets, by a
+    rule or its `style` attribute (#850). calibre's UA sheet gives every
+    table `border-spacing: 2px`, which a `cellspacing` attribute beats, as
+    in Kindle Previewer 4.0.6; a book's own 2px beats the attribute (QA's
+    Q01, Q13 on #852). Called before calibre flattens the CSS."""
+    tables = [
+        e
+        for e in root.iter()
+        if isinstance(e.tag, str) and _local_tag(e.tag) == "table"
+    ]
+    if not tables:
+        return
+    if select is None:
+        from css_selectors import Select  # noqa: PLC0415
+
+        select = Select(root, ignore_inappropriate_pseudo_classes=True)
+    own = {e for e in tables if "border-spacing" in (e.get("style") or "").lower()}
+    for rule in getattr(stylizer, "rules", None) or ():
+        if not rule[0] or rule[0][0] == 0 or "border-spacing" not in rule[2]:
+            continue
+        try:
+            own.update(select(str(rule[3])))
+        except Exception:
+            continue
+    for e in tables:
+        if e in own:
+            e.set(_OWN_SPACING, "1")
+
+
 #: On each element of a vertical-rl file (#247): the margin and padding
 #: properties the book sets, and the user agent's own, as "prop:value;...".
 _V_AUTHOR = "data-kfxgen-v-author"
@@ -3987,11 +4021,10 @@ def _table_spacing(table, css):
     (one or two lengths), else its `cellspacing` attribute in px (#850)."""
     declared = (css or {}).get("border-spacing")
     m = re.fullmatch(r"\s*(\d+)\s*", table.get("cellspacing") or "")
-    # calibre's own stylesheet gives every table `border-spacing: 2px`, so
-    # the attribute must win over that value (P850 T04-T06).
-    # shortcut: an author's own `2px` beside a cellspacing loses to the
-    # attribute here, not in Previewer; upgrade if a book does that.
-    if m and declared in (None, "2px"):
+    # calibre's own stylesheet gives every table `border-spacing: 2px`; the
+    # attribute wins over that, not over the book's own (P850, QA on #852).
+    ua = declared == "2px" and not table.get(_OWN_SPACING)
+    if m and (declared is None or ua):
         return ((int(m.group(1)) * 0.45, "$318"),) * 2
     if declared is None:
         return None
