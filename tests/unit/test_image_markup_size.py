@@ -12,7 +12,11 @@ from kfxgen import converter as _conv  # noqa: E402
 from kfxgen._img_tokens import IMG_TOKEN_RE  # noqa: E402
 from kfxgen.converter import extract_blocks_from_html  # noqa: E402
 from kfxgen.kfxlib_minimal.ion import IS  # noqa: E402
-from kfxgen.native_generator import NativeKFXGenerator, _parse_size_hint  # noqa: E402
+from kfxgen.native_generator import (  # noqa: E402
+    NativeKFXGenerator,
+    _height_as_width_pct,
+    _parse_size_hint,
+)
 from tests._helpers import jpeg_of  # noqa: E402
 from tests._kfx_introspect import by_type, load_fragments, val  # noqa: E402
 
@@ -148,9 +152,52 @@ class TestSizedImageStyles:
         )
         assert names == ["s_img_h0", "s_img_w0"]
 
+    @pytest.mark.parametrize(
+        ("hint", "w", "h", "pct"),
+        [
+            # Kindle Previewer 4.0.3's $56 for each (P848, #848): the height
+            # in points (1em 12pt, 1px 0.45pt) at the picture's shape, over
+            # a 384pt page, capped at 100, rounded half up.
+            ("h=2.64em", 600, 400, 12.375),
+            ("h=6em", 602, 400, 28.219),
+            ("h=20em", 604, 400, 94.375),
+            ("h=40em", 606, 400, 100.0),
+            ("h=100px", 614, 400, 17.988),
+            ("h=48pt", 616, 400, 19.25),
+            ("h=100", 620, 400, 18.164),
+            ("h=2.64em", 422, 600, 5.803),
+        ],
+    )
+    def test_height_length_gives_the_width_of_its_shape(self, hint, w, h, pct):
+        images = {"images/p.jpg": jpeg_of(w, h)}
+        s = _style(_build(_token("p.jpg", hint), images), "s_img_w0")
+        assert _magnitude(s, "$56") == pct
+        assert IS("$57") not in s
+
+    def test_floated_height_length_gives_the_width_of_its_shape(self):
+        # P848 F01: float:left; height:2.64em on a 628x400 JPEG -> 12.953%.
+        token = _conv._make_img_token("p.jpg", "", "h=2.64em", "left")
+        frags = _build(token, {"images/p.jpg": jpeg_of(628, 400)})
+        assert _magnitude(_style(frags, "s_img_f0"), "$56") == 12.953
+
+    def test_a_plain_picture_in_vertical_text_keeps_its_own_rule(self):
+        # Previewer sizes pictures in a vertical book's horizontal blocks by
+        # height (#755), not by this rule; #848 leaves them as they were.
+        chunk = {"size": "h=2.64em", "plain": True}
+        assert _height_as_width_pct(chunk, 600, 400) is None
+        assert _height_as_width_pct({"size": "h=2.64em"}, 600, 400) == 12.375
+
+    @pytest.mark.parametrize("hint", ["h=0%", "h=0", "h=0em"])
+    def test_a_zero_height_keeps_the_pixel_rule(self, hint):
+        # QA on #849: "h=0%" reached the height rule and failed the book
+        # (KeyError '%'); main converts it by the picture's pixels.
+        s = _style(_build(_token("p.jpg", hint), self.IMAGES), "s_img_w0")
+        assert _magnitude(s, "$56") == round(390 / 512 * 100, 3)
+        assert _height_as_width_pct({"size": hint}, 390, 625) is None
+
     def test_hint_parser_edges(self):
-        # A height in a length has no reference output; a width is capped
-        # at the column.
+        # A height in a length needs the picture's shape, so the parser
+        # leaves it to the generator (#848); a width is capped at the column.
         assert _parse_size_hint("h=200px", 496) is None
         assert _parse_size_hint("w=900px", 496) == ("w", 100.0)
         assert _parse_size_hint("w=0", 496) is None
