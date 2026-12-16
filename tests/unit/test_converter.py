@@ -10123,6 +10123,7 @@ class _SpacingStylizer:
         ),
         # its style attribute: QA's Q13
         ([], '<table style="border-spacing:2px">', True),
+        ([], '<table style="BORDER-SPACING:2px">', True),
         # a book rule for something else
         ([((1, 0, 1, 0), {"color": "red"}, ".c2")], '<table class="c2">', False),
     ],

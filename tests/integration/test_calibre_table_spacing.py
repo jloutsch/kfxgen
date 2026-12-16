@@ -76,6 +76,11 @@ CASES = {
         ('cellspacing="7"', "border-spacing:2px", None),
         (False, (0.9, PT), (0.9, PT)),
     ),
+    # A capitalised property in the style attribute (QA's S12 on #852).
+    "S12": (
+        ('cellspacing="5"', "BORDER-SPACING:2px", None),
+        (False, (0.9, PT), (0.9, PT)),
+    ),
     # calibre passes these on as written (QA on #852).
     "N01": (("", "border-spacing:4PX", None), (False, (1.8, PT), (1.8, PT))),
     "N02": (('cellspacing=" 5 "', "", None), (False, (2.25, PT), (2.25, PT))),
