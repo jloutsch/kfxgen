@@ -44,6 +44,8 @@ def _floats(body):
         # empty anchor beside the picture.
         (f'<p class="fr">{IMG}<br/></p>', "right"),
         (f'<div class="fl"><a id="x"></a>{IMG}</div>', "left"),
+        # An anchor with no link around it: not a linked picture (#378).
+        (f'<div class="fr"><div><a id="y">{IMG}</a></div></div>', "right"),
         # F09: a floated span in a paragraph's words, a span between.
         (f'<p>words <span class="fr"><span>{IMG}</span></span> more</p>', "right"),
     ],
@@ -77,4 +79,37 @@ def test_a_wrapper_with_a_width_floats_it_at_that_width():
     ],
 )
 def test_a_wrapper_of_more_leaves_it_unfloated(body):
+    assert set(_floats(body)) == {None}
+
+
+def _floated_boxes(node):
+    """(side, width) of every floated box anywhere in `node`'s blocks."""
+    out = []
+    if isinstance(node, dict):
+        box = node.get("box") if node.get("type") == "box" else None
+        if box and box.get("float"):
+            out.append((box["float"], box.get("width")))
+        for v in node.values():
+            out.extend(_floated_boxes(v))
+    elif isinstance(node, (list, tuple)):
+        for v in node:
+            out.extend(_floated_boxes(v))
+    return out
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # QA's Y01, Y02: a linked picture. The generator writes it
+        # unfloated (#378), so the wrapper keeps main's floated box.
+        f'<div class="w30"><p><a href="#x">{IMG}</a></p></div>',
+        f'<div class="w30"><a href="#x">{IMG}</a></div>',
+        # QA's Z01, Z02: in a table cell or a list item (#699).
+        f'<table><tr><td><div class="w30"><p>{IMG}</p></div></td></tr></table>',
+        f'<ul><li><div class="w30"><p>{IMG}</p></div></li></ul>',
+    ],
+)
+def test_a_picture_written_unfloated_keeps_the_wrappers_box(body):
+    blocks = _blocks(body, CSS)
+    assert _floated_boxes(blocks) == [("right", 30.0)]
     assert set(_floats(body)) == {None}

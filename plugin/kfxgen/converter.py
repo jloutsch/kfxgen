@@ -1597,7 +1597,15 @@ def _float_wrapper(img, parent, style_resolver):
     </div>`; Kindle Previewer 4.0.6 floats all 206 (probe P845 F01-F04,
     F10), and #243's picture alone in its floated parent missed them (#845).
     The picture floats itself, as #243's does: a floated box stops the
-    Voyage wrapping text beside it (#382)."""
+    Voyage wrapping text beside it (#382).
+
+    Not a linked picture, nor one in a table cell or list item: the
+    generator writes those unfloated (#378, #699), so a sized wrapper keeps
+    main's floated box instead (QA's Y01, Z01 on #854)."""
+    for up in img.iterancestors():
+        tag = _local_tag(up.tag) if isinstance(up.tag, str) else ""
+        if tag in ("td", "th", "li") or (tag == "a" and up.get("href") is not None):
+            return None
     node = parent
     while node is not None and isinstance(node.tag, str):
         if _local_tag(node.tag) in ("body", "html"):
