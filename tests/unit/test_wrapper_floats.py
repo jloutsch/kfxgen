@@ -106,6 +106,7 @@ def _floated_boxes(node):
         f'<div class="w30"><a href="#x">{IMG}</a></div>',
         # QA's Z01, Z02: in a table cell or a list item (#699).
         f'<table><tr><td><div class="w30"><p>{IMG}</p></div></td></tr></table>',
+        f'<table><tr><th><div class="w30"><p>{IMG}</p></div></th></tr></table>',
         f'<ul><li><div class="w30"><p>{IMG}</p></div></li></ul>',
     ],
 )
