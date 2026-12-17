@@ -238,27 +238,40 @@ def _drops(tmp_path, body, first):
 
 
 @pytest.mark.parametrize(
-    "body, words",
+    "body, words, n",
     [
         # P851d D1, D3: every piece of words, the paragraph's drop.
         (
             f'<p class="dc">One <span class="ac">{IMG}</span>two</p>',
             ["One", "two"],
+            1,
         ),
         (
             f'<p class="dc">One <span class="ac">{IMG}</span>two '
             f'<span class="ac">{IMG}</span>three</p>',
             ["One", "two", "three"],
+            1,
+        ),
+        # QA's D01 on #853: a quote-led initial is 2 characters, and the
+        # later piece drops 2 too.
+        (
+            f'<p class="dc">\u201cOne <span class="ac">{IMG}</span>two</p>',
+            ["\u201cOne", "two"],
+            2,
         ),
         # D2: the words after an opening picture hold the first letter.
-        (f'<p class="dc"><span class="ac">{IMG}</span>Once words</p>', ["Once words"]),
+        (
+            f'<p class="dc"><span class="ac">{IMG}</span>Once words</p>',
+            ["Once words"],
+            1,
+        ),
     ],
 )
-def test_every_piece_of_words_drops_the_paragraphs_initial(tmp_path, body, words):
+def test_every_piece_of_words_drops_the_paragraphs_initial(tmp_path, body, words, n):
     # Previewer writes the paragraph's $125/$126 on every piece (P851d);
     # the user chose to match it (2026-12-17).
     drops = _drops(tmp_path, body, _first_letter())
-    assert {w: drops.get(w) for w in words} == {w: (3, 1) for w in words}
+    assert {w: drops.get(w) for w in words} == {w: (3, n) for w in words}
 
 
 def test_a_raised_initial_is_not_repeated(tmp_path):
