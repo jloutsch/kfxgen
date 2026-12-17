@@ -335,6 +335,40 @@ def mark_link_state_colours(root, stylizer, select=None):
             e.set(_SOURCE_LINK_COLOUR, value)
 
 
+#: On a table whose own `border-spacing` the book sets (#850).
+_OWN_SPACING = "data-kfxgen-own-spacing"
+
+
+def mark_table_spacing(root, stylizer, select=None):
+    """Mark each table whose `border-spacing` the book itself sets, by a
+    rule or its `style` attribute (#850). calibre's UA sheet gives every
+    table `border-spacing: 2px`, which a `cellspacing` attribute beats, as
+    in Kindle Previewer 4.0.6; a book's own 2px beats the attribute (QA's
+    Q01, Q13 on #852). Called before calibre flattens the CSS."""
+    tables = [
+        e
+        for e in root.iter()
+        if isinstance(e.tag, str) and _local_tag(e.tag) == "table"
+    ]
+    if not tables:
+        return
+    if select is None:
+        from css_selectors import Select  # noqa: PLC0415
+
+        select = Select(root, ignore_inappropriate_pseudo_classes=True)
+    own = {e for e in tables if "border-spacing" in (e.get("style") or "").lower()}
+    for rule in getattr(stylizer, "rules", None) or ():
+        if not rule[0] or rule[0][0] == 0 or "border-spacing" not in rule[2]:
+            continue
+        try:
+            own.update(select(str(rule[3])))
+        except Exception:
+            continue
+    for e in tables:
+        if e in own:
+            e.set(_OWN_SPACING, "1")
+
+
 #: On each element of a vertical-rl file (#247): the margin and padding
 #: properties the book sets, and the user agent's own, as "prop:value;...".
 _V_AUTHOR = "data-kfxgen-v-author"
@@ -1243,6 +1277,10 @@ def _build_style_resolver(oeb_book, item, log, stylizer_factory=None):
                         st.get(f"padding-{side}") for side in _BORDER_SIDES
                     ),
                     "border-collapse": _computed_value(st, "border-collapse"),
+                    # A table's own, not inherited: Previewer reads only
+                    # those for its `$150` and cell spacing (P850, #850).
+                    "own-border-collapse": st.get("border-collapse"),
+                    "border-spacing": st.get("border-spacing"),
                     # Each side's border width as declared: calibre's computed
                     # value turns an em into points (#722).
                     "border-widths": tuple(
@@ -3972,6 +4010,35 @@ def _width_pct(elem, style_resolver):
     return _number(m.group(1)) if m else None
 
 
+#: A cell-spacing length as Kindle Previewer 4.0.6 writes it (P850, #850):
+#: px at 0.45pt, pt as it is, em kept in em; any other unit is not read.
+_SPACING_UNITS = {"px": (0.45, "$318"), "pt": (1.0, "$318"), "em": (1.0, "$308")}
+
+
+def _table_spacing(table, css):
+    """A table's own cell spacing, (horizontal, vertical), each (number,
+    unit), or None for Previewer's default 0.9pt: its CSS `border-spacing`
+    (one or two lengths), else its `cellspacing` attribute in px (#850)."""
+    declared = (css or {}).get("border-spacing")
+    m = re.fullmatch(r"\s*(\d+)\s*", table.get("cellspacing") or "")
+    # calibre's own stylesheet gives every table `border-spacing: 2px`; the
+    # attribute wins over that, not over the book's own (P850, QA on #852).
+    ua = declared == "2px" and not table.get(_OWN_SPACING)
+    if m and (declared is None or ua):
+        return ((int(m.group(1)) * 0.45, "$318"),) * 2
+    if declared is None:
+        return None
+    out = []
+    for part in str(declared).split():
+        m = re.fullmatch(r"(\d+(?:\.\d+)?|\.\d+)([a-z]*)", part.lower())
+        unit = m and (m.group(2) or ("px" if float(m.group(1)) == 0 else None))
+        if unit not in _SPACING_UNITS:
+            return None
+        factor, symbol = _SPACING_UNITS[unit]
+        out.append((float(m.group(1)) * factor, symbol))
+    return tuple(out * 2)[:2] if len(out) in (1, 2) else None
+
+
 def _column_widths(table, style_resolver):
     """The table's column widths as Kindle Previewer writes them into $152
     (#264): ("col", [pct or None per column]) from <col>/<colgroup>, with
@@ -4913,6 +4980,9 @@ def _table_block(table, style_resolver=None, base_href=None, walk_cell=None):
             "anchor_ids": own,
             "rows": rows,
             "border": table_border,
+            # Its own border-collapse and cell spacing (#850).
+            "collapse": (table_css or {}).get("own-border-collapse") == "collapse",
+            "spacing": _table_spacing(table, table_css),
             "column_widths": _column_widths(table, style_resolver),
             # A percentage table width: without it the Kindle sizes the
             # table to its content and narrow columns' widths don't show.

@@ -2163,6 +2163,23 @@ def _apply_border(value, border, is_table):
         value.pop(IS("$83"), None)
 
 
+def _table_entry_keys(chunk):
+    """A table's own border-collapse and cell spacing (#850), as Kindle
+    Previewer 4.0.6 writes them on the `$278` entry (P850): `$150` True when
+    collapsed; `$456` the vertical spacing, `$457` the horizontal. Empty
+    leaves the default, separate and 0.9pt."""
+    if chunk.get("node") != "table":
+        return {}
+    keys = {"$150": True} if chunk.get("collapse") else {}
+    spacing = chunk.get("spacing")
+    if spacing:
+        for key, (number, unit) in zip(("$457", "$456"), spacing):
+            keys[key] = IonStruct(
+                IS("$307"), IonDecimal(f"{round(number, 4):g}"), IS("$306"), IS(unit)
+            )
+    return keys
+
+
 def _column_widths_152(column_widths):
     """A table's $152 column list as Kindle Previewer 4.0.1 writes it (#264),
     or None. From <col>: one entry per column, {$56: n%, $546: $377} or {}.
@@ -6551,6 +6568,8 @@ class NativeKFXGenerator:
                 "anchor_keys": [],
                 "zoom": _table_has_zoom(tbl),
                 "border": tbl.get("border"),
+                "collapse": tbl.get("collapse"),  # (#850)
+                "spacing": tbl.get("spacing"),
                 "column_widths": tbl.get("column_widths"),
                 "width": tbl.get("width"),
                 "clear": block.get("clear"),  # (#381)
@@ -8276,7 +8295,10 @@ class NativeKFXGenerator:
                         if node == "table"
                         else None
                     )
-                    extras = {"$152": widths} if widths else {}
+                    extras = {
+                        **({"$152": widths} if widths else {}),
+                        **_table_entry_keys(chunk),
+                    }
                     if node == "box":
                         extras.update(_list_entry_keys(chunk["box"]))
                     if node == "link":

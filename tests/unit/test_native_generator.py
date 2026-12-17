@@ -6182,3 +6182,44 @@ def test_max_id_is_one_past_the_highest_short_id(names, max_id):
         _max_id(names + ["content_1", "img_0", "nL", "resource/img_0", "$ion"])
         == max_id
     )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    "extra, keys",
+    [
+        ({}, (False, "0.9", "$318", "0.9", "$318")),
+        (
+            {"collapse": True, "spacing": ((1.8, "$318"), (5.4, "$318"))},
+            (True, "5.4", "$318", "1.8", "$318"),
+        ),
+        (
+            {"spacing": ((0.5, "$308"), (0.5, "$308"))},
+            (False, "0.5", "$308", "0.5", "$308"),
+        ),
+        ({"spacing": ((0, "$318"), (0, "$318"))}, (False, "0", "$318", "0", "$318")),
+    ],
+)
+def test_a_table_writes_its_collapse_and_spacing(tmp_path, extra, keys):
+    """#850, as Previewer 4.0.6 writes them (P850): `$456` is the vertical
+    spacing, `$457` the horizontal; the key order stays Previewer's."""
+    block = _table_block([["a1", "b1"], ["a2", "b2"]])
+    block["table"].update(extra)
+    top, _ = _storyline(tmp_path, [{"text": "Before.", "spans": []}, block])
+    table = top[2]
+    got = (
+        table["$150"],
+        str(table["$456"]["$307"]),
+        str(table["$456"]["$306"]),
+        str(table["$457"]["$307"]),
+        str(table["$457"]["$306"]),
+    )
+    assert got == keys
+    assert [str(k) for k in table][:6] == [
+        "$155",
+        "$159",
+        "$157",
+        "$150",
+        "$456",
+        "$457",
+    ]
