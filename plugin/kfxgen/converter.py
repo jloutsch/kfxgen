@@ -1571,12 +1571,49 @@ def _img_float(img, parent, size, style_resolver):
     side = _float_side(pcss)
     only_image = len(parent) == 1 and parent[0] is img
     if not side or not only_image or "".join(parent.itertext()).strip():
-        return None, size
+        wrapper = _float_wrapper(img, parent, style_resolver)
+        if wrapper is None:
+            return None, size
+        pcss = style_resolver(wrapper) or {}
+        side = _float_side(pcss)
     width = str(pcss.get("width") or "").strip()
     if width and width != "auto" and _img_size(width):
         if size in (None, "w=100%"):
             size = f"w={width}"
     return side, size
+
+
+#: What else a floated wrapper may hold for `_float_wrapper` to float its
+#: picture: nothing else that draws.
+_DRAWN_TAGS = frozenset(
+    {"img", "svg", "video", "object", "embed", "table", "hr", "math"}
+)
+
+
+def _float_wrapper(img, parent, style_resolver):
+    """The floated element further up that holds `img` and nothing else a
+    reader sees, or None. Euclid (pg21076) floats each diagram as
+    `<div class="wrapfig-r"><div class="center"><p></p><p><img/></p></div>
+    </div>`; Kindle Previewer 4.0.6 floats all 206 (probe P845 F01-F04,
+    F10), and #243's picture alone in its floated parent missed them (#845).
+    The picture floats itself, as #243's does: a floated box stops the
+    Voyage wrapping text beside it (#382)."""
+    node = parent
+    while node is not None and isinstance(node.tag, str):
+        if _local_tag(node.tag) in ("body", "html"):
+            return None
+        # A non-breaking space is no more than the empty paragraph (F10).
+        if "".join(node.itertext()).strip():
+            return None
+        if any(
+            d is not img and isinstance(d.tag, str) and _local_tag(d.tag) in _DRAWN_TAGS
+            for d in node.iter()
+        ):
+            return None
+        if _float_side(style_resolver(node)):
+            return node
+        node = node.getparent()
+    return None
 
 
 #: Size hint for an image wrapped in <svg>. Amazon lays those out as a block

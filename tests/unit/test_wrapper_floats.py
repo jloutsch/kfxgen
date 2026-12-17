@@ -1,0 +1,72 @@
+"""A picture floated by a wrapper further up, with nothing else in it (#845).
+
+Euclid (Gutenberg pg21076) floats each of its 206 diagrams as
+`<div class="wrapfig-r"><div class="center"><p></p><p><img/></p></div>
+</div>`, with no width. #243 floats a picture alone in its floated parent
+only, so kfxgen drew these above the text. Kindle Previewer 4.0.6 floats
+them all (probe P845 F01-F04, F10). kfxgen floats the picture itself, as
+#243 does: a floated box stops the Voyage wrapping text beside it (#382).
+A wrapper holding words or another picture as well is left as before.
+"""
+
+import pytest
+
+from tests.unit.test_floats import _blocks, _tokens
+
+pytestmark = pytest.mark.unit
+
+CSS = {
+    "fr": {"float": "right"},
+    "fl": {"float": "left"},
+    "w30": {"float": "right", "width": "30%"},
+    "center": {"text-align": "center"},
+}
+IMG = '<img src="a.png" alt="A"/>'
+EUCLID = f'<div class="center"><p>\n</p><p>{IMG}</p></div>'
+
+
+def _floats(body):
+    return [side for _size, side in _tokens(_blocks(body, CSS))]
+
+
+@pytest.mark.parametrize(
+    "body, side",
+    [
+        # P845 F01, F02: Euclid's wrapper, right and left.
+        (f'<div class="fr">{EUCLID}</div>', "right"),
+        (f'<div class="fl">{EUCLID}</div>', "left"),
+        # F03, F04: a <div>, a <p> between.
+        (f'<div class="fr"><div>{IMG}</div></div>', "right"),
+        (f'<div class="fl"><p>{IMG}</p></div>', "left"),
+        # F10: a paragraph of a non-breaking space draws nothing either.
+        (f'<div class="fr"><p>\u00a0</p><p>{IMG}</p></div>', "right"),
+        # F09: a floated span in a paragraph's words, a span between.
+        (f'<p>words <span class="fr"><span>{IMG}</span></span> more</p>', "right"),
+    ],
+)
+def test_a_picture_floats_with_its_wrapper(body, side):
+    assert _floats(body) == [side]
+
+
+def test_a_wrapper_with_a_width_floats_it_at_that_width():
+    # P845 F06: as #243 sizes a picture alone in its floated parent.
+    blocks = _blocks(
+        f'<div class="w30"><div class="center"><p>{IMG}</p></div></div>', CSS
+    )
+    assert _tokens(blocks) == [("w=30%", "right")]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        # F05: a caption beside it. Previewer floats both as one box, which
+        # kfxgen doesn't write.
+        f'<div class="fr"><div><p>{IMG}</p><p>Fig. 5</p></div></div>',
+        # F08: two pictures.
+        f'<div class="fr"><div>{IMG}{IMG}</div></div>',
+        # No float anywhere.
+        f"<div><div><p>{IMG}</p></div></div>",
+    ],
+)
+def test_a_wrapper_of_more_leaves_it_unfloated(body):
+    assert set(_floats(body)) == {None}
