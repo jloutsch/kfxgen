@@ -40,6 +40,10 @@ def _floats(body):
         (f'<div class="fl"><p>{IMG}</p></div>', "left"),
         # F10: a paragraph of a non-breaking space draws nothing either.
         (f'<div class="fr"><p>\u00a0</p><p>{IMG}</p></div>', "right"),
+        # QA's start_above: #243's own parent, holding a line break or an
+        # empty anchor beside the picture.
+        (f'<p class="fr">{IMG}<br/></p>', "right"),
+        (f'<div class="fl"><a id="x"></a>{IMG}</div>', "left"),
         # F09: a floated span in a paragraph's words, a span between.
         (f'<p>words <span class="fr"><span>{IMG}</span></span> more</p>', "right"),
     ],
@@ -64,6 +68,10 @@ def test_a_wrapper_with_a_width_floats_it_at_that_width():
         f'<div class="fr"><div><p>{IMG}</p><p>Fig. 5</p></div></div>',
         # F08: two pictures.
         f'<div class="fr"><div>{IMG}{IMG}</div></div>',
+        # QA's drawn_no_svg and drawn_no_table: something else drawn.
+        f'<div class="fr"><div>{IMG}<svg xmlns="http://www.w3.org/2000/svg" '
+        'width="10" height="10"><rect width="10" height="10"/></svg></div></div>',
+        f'<div class="fr"><div>{IMG}<table></table></div></div>',
         # No float anywhere.
         f"<div><div><p>{IMG}</p></div></div>",
     ],
