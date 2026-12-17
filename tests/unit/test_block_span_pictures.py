@@ -171,6 +171,8 @@ _LEAF_CSS = {
     "m4": {"display": "block", "margin-left": "4em", "text-indent": "1.5em"},
     "m23": {"display": "block", "margin-left": "3em", "margin-right": "3em"},
     "neg": {"margin-left": "-1em"},
+    "m1": {"display": "block", "margin-left": "1em", "text-indent": "0"},
+    "neg2": {"margin-left": "-2em"},
     "dc": {"float": "left", "font-size": "3em"},
     "bc": {"display": "block", "text-align": "center"},
 }
@@ -202,6 +204,9 @@ def _first_piece(body):
         ("m23", "words"),
         # QA's C05: an opening span's -1em folds into the indent (#781).
         ("m4", '<span class="neg">12</span> words'),
+        # QA's F3_no_margin_arg: -2em in a 1em margin is clamped to -1em,
+        # which needs the paragraph's own margin.
+        ("m1", '<span class="neg2">12</span> words'),
         # QA's C04: a floated initial stays a drop cap (#240).
         ("p", '<span class="dc">O</span>nce words'),
     ],
