@@ -86,7 +86,8 @@ BODY2 = (
     "<h1>Chapter</h1>"
     f'<p class="m4">M4 words {_span("center", _img("M4"))}</p>'
     '<p class="dc">Once DCC words</p>'
-    f'<p class="dc">Once DC words {_span("center", _img("DC"))} after.</p>'
+    f'<p class="dc">Once DC words {_span("center", _img("DC"))}DCA words after.</p>'
+    f'<p class="dc">{_span("center", _img("DCP"))}Once DCP words</p>'
     '<p class="m4"><span class="neg">12</span> NEGC words</p>'
     f'<p class="m4"><span class="neg">12</span> NEG words {_span("center", _img("NEG"))}</p>'
     f'<p>LK a <a class="bc" href="c2.xhtml">{_img("LK")}</a> b</p>'
@@ -132,6 +133,17 @@ def test_the_words_before_the_picture_keep_the_drop_cap(book2):
     keys = ("$125", "$126", "$36")
     assert _keys(paragraphs["Once DC"], *keys) == _keys(paragraphs["Once DCC"], *keys)
     assert "$125" in paragraphs["Once DC"]
+
+
+@pytest.mark.parametrize("piece", ["DCA", "Once DCP"])
+def test_later_words_drop_the_same_initial(book2, piece):
+    # The words after the picture, and the words after an opening picture:
+    # Previewer writes the paragraph's $125/$126 on every piece (P851d D1,
+    # D2); the user chose to match it (2026-12-17).
+    _kfx, paragraphs = book2
+    keys = ("$125", "$126")
+    assert _keys(paragraphs[piece], *keys) == _keys(paragraphs["Once DCC"], *keys)
+    assert "$125" in paragraphs[piece]
 
 
 def test_an_opening_negative_span_folds_into_the_indent(book2):

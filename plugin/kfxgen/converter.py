@@ -6268,19 +6268,31 @@ def _split_paragraph_piece(split_paragraphs, elem, css, piece, style_resolver):
     the leaf branch makes it: the indent, the drop cap (#240) and an opening
     span's margin folded into the indent (#781). The side margins are left
     to `_carry_container_margins`, which adds the paragraph's to every
-    block it made (QA's C05, C08 on #853)."""
+    block it made (QA's C05, C08 on #853).
+
+    A drop cap is the first words' initial, even after an opening picture,
+    and each later piece of words drops its own first letter the same:
+    Previewer writes the paragraph's `$125`/`$126` on every piece (P851d
+    D1-D6), and the user chose to match it (2026-12-17). Previewer writes
+    them on the pictures too; kfxgen doesn't, as a picture has no letter."""
     text, spans, container_style = piece
     entry = next((e for e in split_paragraphs if e[0] is elem), None)
     if entry is None or css is None:
         return container_style, spans
     style = _with_bidi(compute_block_style(css), elem, style_resolver)
+    drop = None
+    if len(entry) == 2 and _local_tag(elem.tag) == "p":
+        spans, drop = _initial(elem, css, text, spans, style_resolver)
+        size = next((run_font_size(f) for s, _n, f in spans if s == 0), None)
+        entry.append((drop, size) if drop and size else None)
+    elif len(entry) > 2 and entry[2]:
+        drop, size = entry[2]
+        spans = _with_initial(spans, drop, frozenset({make_size_flag(size)}))
+    if drop:
+        style["drop_cap"] = drop
     if not entry[1]:
         style["indent"] = None
     else:
-        if _local_tag(elem.tag) == "p":
-            spans, drop = _initial(elem, css, text, spans, style_resolver)
-            if drop:
-                style["drop_cap"] = drop
         spans, style["indent"] = span_margin_as_indent(
             spans, style["indent"], style["margin_left"]
         )

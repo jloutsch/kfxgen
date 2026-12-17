@@ -15,6 +15,9 @@ from lxml import etree
 
 from kfxgen import converter as _conv
 from kfxgen._img_tokens import IMG_TOKEN_RE
+from tests.unit.test_drop_caps import FILLER, _drop, _first_letter, _found
+from tests.unit.test_drop_caps import _book as _dc_book
+from tests.unit.test_drop_caps import _resolver as _dc_resolver
 from tests.unit.test_floats import _resolver
 
 pytestmark = pytest.mark.unit
@@ -217,6 +220,54 @@ def test_the_words_before_the_picture_are_the_paragraphs_first_line(cls, words):
     split = _first_piece(f'<p class="{cls}">{words} <span class="ac">{IMG}</span></p>')
     whole = _first_piece(f'<p class="{cls}">{words}</p>')
     assert split == whole
+
+
+_DC_CSS = {"ac": {"display": "block", "text-align": "center"}}
+
+
+def _drops(tmp_path, body, first):
+    """Each block of words' (lines, characters) drop, in the KFX written,
+    and each picture's: P851d's cases."""
+    resolver = _dc_resolver(_DC_CSS, {"dc": first})
+    found = _found(_dc_book(tmp_path, FILLER + body, resolver))
+    return {
+        text.strip(): _drop(style)
+        for text, (style, _runs) in found.items()
+        if not text.startswith("Main")
+    }
+
+
+@pytest.mark.parametrize(
+    "body, words",
+    [
+        # P851d D1, D3: every piece of words, the paragraph's drop.
+        (
+            f'<p class="dc">One <span class="ac">{IMG}</span>two</p>',
+            ["One", "two"],
+        ),
+        (
+            f'<p class="dc">One <span class="ac">{IMG}</span>two '
+            f'<span class="ac">{IMG}</span>three</p>',
+            ["One", "two", "three"],
+        ),
+        # D2: the words after an opening picture hold the first letter.
+        (f'<p class="dc"><span class="ac">{IMG}</span>Once words</p>', ["Once words"]),
+    ],
+)
+def test_every_piece_of_words_drops_the_paragraphs_initial(tmp_path, body, words):
+    # Previewer writes the paragraph's $125/$126 on every piece (P851d);
+    # the user chose to match it (2026-12-17).
+    drops = _drops(tmp_path, body, _first_letter())
+    assert {w: drops.get(w) for w in words} == {w: (3, 1) for w in words}
+
+
+def test_a_raised_initial_is_not_repeated(tmp_path):
+    # P851d D7: a first letter not floated drops nothing, here or later.
+    first = {"font-size": "3em"}
+    drops = _drops(
+        tmp_path, f'<p class="dc">One <span class="ac">{IMG}</span>two</p>', first
+    )
+    assert (drops.get("One"), drops.get("two")) == (None, None)
 
 
 def test_a_linked_picture_drawn_as_a_block_keeps_its_link():
