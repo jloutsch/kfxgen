@@ -6208,6 +6208,9 @@ def _picture_spans_as_blocks(body, style_resolver):
         css = style_resolver(elem)
         if local == "img" or not _draws_as_block(local, css):
             continue
+        if local == "a" and elem.get("href") is not None:
+            # A link: renamed, it was lost (QA's C21 on #853).
+            continue
         if _float_side(css):
             # Floated, it stays in the paragraph, as Previewer keeps
             # pg65580's `span.centerpic { float: left; width: 100% }`.
@@ -6257,18 +6260,33 @@ def _rename_by_display(body, style_resolver, block_tags, renamed):
     return inline_spans, split
 
 
-def _split_paragraph_style(split_paragraphs, elem, css, style_resolver):
-    """The style of a split paragraph's words, or None for any other
-    container: its own, the first-line indent only before the first
-    picture, as Kindle Previewer 4.0.6 writes it (P851 B05, #851)."""
+def _split_paragraph_piece(split_paragraphs, elem, css, piece, style_resolver):
+    """`(style, spans)` for a split paragraph's words; for any other
+    container, `piece`'s own, unchanged. `piece` is (text, spans, the
+    container's style). A split paragraph's words take its own style, as Kindle Previewer 4.0.6 writes it (P851
+    B05, #851). The words before the first picture are its first line, as
+    the leaf branch makes it: the indent, the drop cap (#240) and an opening
+    span's margin folded into the indent (#781). The side margins are left
+    to `_carry_container_margins`, which adds the paragraph's to every
+    block it made (QA's C05, C08 on #853)."""
+    text, spans, container_style = piece
     entry = next((e for e in split_paragraphs if e[0] is elem), None)
     if entry is None or css is None:
-        return None
+        return container_style, spans
     style = _with_bidi(compute_block_style(css), elem, style_resolver)
     if not entry[1]:
         style["indent"] = None
+    else:
+        if _local_tag(elem.tag) == "p":
+            spans, drop = _initial(elem, css, text, spans, style_resolver)
+            if drop:
+                style["drop_cap"] = drop
+        spans, style["indent"] = span_margin_as_indent(
+            spans, style["indent"], style["margin_left"]
+        )
     entry[1] = False
-    return style
+    style["margin_left"] = style["margin_right"] = None
+    return style, spans
 
 
 def extract_blocks_from_html(element, *args, **kwargs):
@@ -7827,9 +7845,8 @@ def _extract_blocks(
             block_style = _with_bidi(
                 {"align": align} if align else None, elem, style_resolver, own=False
             )
-            block_style = (
-                _split_paragraph_style(split_paragraphs, elem, css, style_resolver)
-                or block_style
+            block_style, spans = _split_paragraph_piece(
+                split_paragraphs, elem, css, (text, spans, block_style), style_resolver
             )
             if align:
                 block_style = _start_end_align(block_style, css)

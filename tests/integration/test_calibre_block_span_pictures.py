@@ -17,8 +17,14 @@ is not found.
 
 import pytest
 
+from tests._kfx_introspect import by_type, load_fragments, val
 from tests.integration.test_calibre_block_picture_place import _book
-from tests.integration.test_calibre_table_rows import calibre  # noqa: F401
+from tests.integration.test_calibre_table_rows import (
+    _ebook_convert,
+    _paragraphs,
+    calibre,  # noqa: F401  (fixture)
+)
+from tests.integration.test_calibre_vertical_writing import _write
 
 pytestmark = [pytest.mark.slow, pytest.mark.integration]
 
@@ -67,3 +73,88 @@ def test_a_floated_span_stays_in_its_paragraph(book):
     picture, holder = book["FL"]
     assert "$140" in picture
     assert holder != {}
+
+
+#: QA's findings on #853, each beside a control paragraph without the
+#: picture: main's leaf branch writes the paragraph's first line.
+CSS2 = (
+    "p { text-indent: 1.5em } p.m4 { margin-left: 4em }"
+    " p.dc::first-letter { float: left; font-size: 3em }"
+    " .neg { margin-left: -1em } a.bc { display: block; text-align: center }"
+)
+BODY2 = (
+    "<h1>Chapter</h1>"
+    f'<p class="m4">M4 words {_span("center", _img("M4"))}</p>'
+    '<p class="dc">Once DCC words</p>'
+    f'<p class="dc">Once DC words {_span("center", _img("DC"))} after.</p>'
+    '<p class="m4"><span class="neg">12</span> NEGC words</p>'
+    f'<p class="m4"><span class="neg">12</span> NEG words {_span("center", _img("NEG"))}</p>'
+    f'<p>LK a <a class="bc" href="c2.xhtml">{_img("LK")}</a> b</p>'
+)
+
+
+@pytest.fixture(scope="module")
+def book2(calibre):  # noqa: F811
+    from tests._helpers import decodable_jpeg_of
+
+    tmp, _env, _version = calibre
+    epub, kfx = tmp / "p851b.epub", tmp / "p851b.kfx"
+    _write(
+        epub,
+        False,
+        CSS2,
+        CSS2,
+        lang="en",
+        ch1=BODY2,
+        images=[("c.jpg", decodable_jpeg_of(300, 200))],
+    )
+    _ebook_convert(calibre, epub, kfx, True)
+    paragraphs = {
+        t.split(" words")[0]: st for t, st in _paragraphs(kfx) if " words" in t
+    }
+    return kfx, paragraphs
+
+
+def _keys(style, *keys):
+    return {k: str(style.get(k)) for k in keys}
+
+
+def test_the_words_take_the_paragraphs_margin_once(book2):
+    # QA's C05: 25% where Previewer has 12.5% (4em).
+    _kfx, paragraphs = book2
+    margin = paragraphs["M4"]["$48"]
+    assert (float(str(margin["$307"])), str(margin["$306"])) == (12.5, "$314")
+
+
+def test_the_words_before_the_picture_keep_the_drop_cap(book2):
+    # QA's C03: `::first-letter` floated at 3em.
+    _kfx, paragraphs = book2
+    keys = ("$125", "$126", "$36")
+    assert _keys(paragraphs["Once DC"], *keys) == _keys(paragraphs["Once DCC"], *keys)
+    assert "$125" in paragraphs["Once DC"]
+
+
+def test_an_opening_negative_span_folds_into_the_indent(book2):
+    # QA's C05: Previewer and main 0.5em, no -1em run.
+    _kfx, paragraphs = book2
+    assert _keys(paragraphs["12 NEG"], "$36") == _keys(paragraphs["12 NEGC"], "$36")
+
+
+def test_a_linked_picture_drawn_as_a_block_keeps_its_link(book2):
+    # QA's C21: the link was lost.
+    kfx, _paragraphs_ = book2
+    frags = load_fragments(kfx)
+    found = []
+
+    def walk(entries, linked):
+        for e in entries:
+            if not hasattr(e, "get"):
+                continue
+            here = linked or "$179" in str(e.get("$142") or "") or "$179" in e
+            if str(e.get("$159")) == "$271" and str(e.get("$584")) == "LK":
+                found.append(here)
+            walk(e.get("$146") or [], here)
+
+    for st in by_type(frags, "$259"):
+        walk(val(st)["$146"], False)
+    assert found == [True]

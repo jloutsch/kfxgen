@@ -164,3 +164,73 @@ def test_the_spans_get_their_tags_back():
     assert [
         etree.QName(e).localname for e in root.iter() if e.get("class") == "ac"
     ] == ["span"]
+
+
+_LEAF_CSS = {
+    **CSS,
+    "m4": {"display": "block", "margin-left": "4em", "text-indent": "1.5em"},
+    "m23": {"display": "block", "margin-left": "3em", "margin-right": "3em"},
+    "neg": {"margin-left": "-1em"},
+    "dc": {"float": "left", "font-size": "3em"},
+    "bc": {"display": "block", "text-align": "center"},
+}
+
+
+def _first_piece(body):
+    """The first block's style keys a first line carries, and its spans."""
+    root = etree.fromstring(
+        f'<html xmlns="{XHTML}"><body>{body}</body></html>'.encode()
+    )
+    blocks = _conv.extract_blocks_from_html(
+        root, style_resolver=_resolver(_LEAF_CSS), base_href="c.xhtml"
+    )
+    style = blocks[0]["block_style"]
+    out = {k: style.get(k) for k in ("indent", "drop_cap")}
+    # A share of the page: 4em and 12.5% are the same margin (1em = 12pt
+    # of 384pt), and the carried one is written in %.
+    for k in ("margin_left", "margin_right"):
+        out[k] = round(_conv._page_share(style.get(k)), 4)
+    return out, blocks[0]["spans"]
+
+
+@pytest.mark.parametrize(
+    "cls, words",
+    [
+        # QA's C05: a 4em margin, written twice (25% for 12.5%).
+        ("m4", "words"),
+        # QA's C08: both sides, twice.
+        ("m23", "words"),
+        # QA's C05: an opening span's -1em folds into the indent (#781).
+        ("m4", '<span class="neg">12</span> words'),
+        # QA's C04: a floated initial stays a drop cap (#240).
+        ("p", '<span class="dc">O</span>nce words'),
+    ],
+)
+def test_the_words_before_the_picture_are_the_paragraphs_first_line(cls, words):
+    # As the same paragraph without the picture writes them: main's leaf
+    # branch.
+    split = _first_piece(f'<p class="{cls}">{words} <span class="ac">{IMG}</span></p>')
+    whole = _first_piece(f'<p class="{cls}">{words}</p>')
+    assert split == whole
+
+
+def test_a_linked_picture_drawn_as_a_block_keeps_its_link():
+    # QA's C21: the <a> renamed to a <div> lost its link.
+    root = etree.fromstring(
+        f'<html xmlns="{XHTML}"><body><p class="p">a <a class="bc" href="#x">{IMG}</a>'
+        " b</p></body></html>".encode()
+    )
+    blocks = _conv.extract_blocks_from_html(
+        root, style_resolver=_resolver(_LEAF_CSS), base_href="c.xhtml"
+    )
+    assert len(blocks) == 1
+    assert any("#x" in str(span) for span in blocks[0]["spans"])
+
+
+def test_a_blockquote_is_split_too():
+    assert _shape(
+        f'<blockquote class="p">quoted <span class="ac">{IMG}</span></blockquote>'
+    ) == [
+        ("quoted", "justify", INDENT),
+        ("IMG", "center", None),
+    ]
