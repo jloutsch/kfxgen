@@ -281,7 +281,12 @@ def test_a_later_boxs_white_space_doesnt_matter():
         ('<code class="no"><b class="pre">x1</b></code>', ["x1", "x2"]),
         ('<code class="no"><i/><!-- c --><b class="pre">x1</b></code>', ["x1", "x2"]),
         ('<code class="pre-box"><b class="no-text">x1</b></code>', ["x1", "x2"]),
-        # T01: words first, in a pre-wrap <p>; T07's reverse order of holders.
+        # After an empty element or a comment, the letter is still the box's.
+        ('<code class="pre"><i class="no-text"/>x1</code>', ["x1", "x2"]),
+        ('<code class="pre"><!-- c -->x1</code>', ["x1", "x2"]),
+        # A no-break space isn't the letter (QA's Y10).
+        ('\u00a0<code class="pre">x1</code>', ["x1", "x2"]),
+        # T01: words first.
         ('<b class="pre">Once</b> ', ["Once", "x2"]),
         ('<i class="no-text"/><b class="no-text">Once</b> ', ["Once", "x2"]),
     ],
@@ -291,12 +296,20 @@ def test_the_first_letters_own_white_space_decides(body, words):
     more = {
         "no": {**box, "white-space": "normal"},
         "pre-box": {**box, "white-space": "pre-wrap"},
-        "pre": {"white-space": "pre-wrap"},
+        "pre": {**box, "white-space": "pre-wrap"},
         "no-text": {"white-space": "normal"},
     }
     later = None if 'class="pre">' in body else 1
     found = _drops(f'<p class="dc">{body}<code class="no">x2</code></p>', more=more)
     assert found == [(words[0], 1), (words[1], later)]
+
+
+def test_the_paragraphs_own_words_first_have_its_white_space():
+    # T01: the letter is in the <p> itself, whatever follows it.
+    holder = {"display": "block", "white-space": "pre-wrap"}
+    plain = {"i": {"white-space": "normal"}}
+    body = f'<p class="dc">Once <i class="i">a</i> {_lines(n=1)}</p>'
+    assert _drops(body, holder, plain) == [("Once a", 1), ("x = 1", None)]
 
 
 @pytest.mark.parametrize("space, later", [("pre-wrap", None), ("normal", 1)])

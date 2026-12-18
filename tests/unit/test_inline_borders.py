@@ -7,7 +7,9 @@ neither, so a bordered box in a sentence showed as plain words.
 """
 
 import pytest
+from lxml import etree
 
+from kfxgen import converter as _conv
 from kfxgen.inline_style import bidi_of
 from tests.unit.test_drop_caps import FILLER, _blocks, _book, _found, _resolver
 
@@ -231,3 +233,25 @@ def test_a_line_under_a_link_and_more_is_drawn(tmp_path):
     # R03.
     inner = '<span class="b">two <a href="#z">one</a></span><i id="z"/>'
     assert _bordered(tmp_path, inner, LINE) == ["two one"]
+
+
+@pytest.mark.parametrize(
+    "marks, sides",
+    [
+        ({}, {"top": 1.0, "left": 2.0}),
+        # A vertical file's paddings are in a block's slots (#247): the left
+        # slot holds the top side's, the top slot the right side's.
+        ({_conv._V_AUTHOR: ""}, {"right": 1.0, "top": 2.0}),
+        # Not those of a vertical element in a horizontal block there.
+        ({_conv._V_AUTHOR: "", _conv._VERTICAL: "1"}, {"top": 1.0, "left": 2.0}),
+    ],
+    ids=["horizontal", "vertical", "vertical-in-horizontal"],
+)
+def test_its_padding_is_on_its_own_sides(marks, sides):
+    css = {
+        "border-sides": [("solid", 0.72, BLACK)] * 4,
+        "padding-sides": ("1em", "0", "0", "2em"),
+        "font-size": 16,
+    }
+    padding = _conv._inline_layer(etree.Element("span", marks), css)["padding"]
+    assert {side: n for side, n in padding if n} == sides

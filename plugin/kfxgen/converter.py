@@ -6423,7 +6423,8 @@ def _opens_in_normal_space(holder, style_resolver):
     """Whether the element holding a paragraph's first letter has normal
     white-space, which decides whether Kindle Previewer 4.0.6 drops the later
     pieces' letters too (QA's V01-V19 on #858; T859 T01-T07)."""
-    text = holder.xpath("(.//text()[normalize-space()])[1]")
+    # A no-break space isn't the letter (QA's Y10).
+    text = holder.xpath("(.//text()[normalize-space(translate(., '\u00a0', ' '))])[1]")
     if not text:
         return True
     elem = text[0].getparent()
