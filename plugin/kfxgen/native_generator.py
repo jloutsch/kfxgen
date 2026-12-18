@@ -447,13 +447,13 @@ def _is_bidi_flag(flag):
 
 def _is_link_underline(layer, links):
     """Whether a layer's border is only a line under exactly a link's words,
-    with no padding: Kindle Previewer 4.0.6 writes it in a colour that shows
-    nothing, whichever element is inside the other (probes J859, N859, R859),
-    as the Kindle underlines links itself (#859)."""
+    with no padding between: Kindle Previewer 4.0.6 writes it in a colour that
+    shows nothing, whichever element is inside the other (probes J859, N859,
+    R859, S859), as the Kindle underlines links itself (#859)."""
     start, end, _level, keys, _flags = layer
     return (
         [side for side, _spec in keys.get("border") or ()] == ["bottom"]
-        and not keys.get("padding")
+        and not dict(keys.get("padding") or ()).get("bottom")
         and any(lk[:2] == [start, end] for lk in links)
     )
 

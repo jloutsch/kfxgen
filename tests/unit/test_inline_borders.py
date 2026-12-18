@@ -175,6 +175,13 @@ def test_a_line_under_exactly_a_links_words_is_not_drawn(tmp_path, inner):
     assert _bordered(tmp_path, inner + '<i id="z"/>', LINE) == []
 
 
+def test_side_and_top_padding_dont_bring_the_line_back(tmp_path):
+    # S01-S03, S05, S09: only a padding below the words does.
+    pads = {f"padding-{s}": "0.2em" for s in ("top", "left", "right")}
+    inner = '<a class="b" href="#z">one</a><i id="z"/>'
+    assert _bordered(tmp_path, inner, {**LINE, **pads}) == []
+
+
 def test_a_direction_on_the_same_run_stays(tmp_path):
     inner = '<a class="b" dir="rtl" href="#z">one</a><i id="z"/>'
     runs = _runs(tmp_path, inner, {"b": LINE})
@@ -188,7 +195,7 @@ def test_a_direction_on_the_same_run_stays(tmp_path):
         BOX,  # J04
         {**LINE, **{k: v for k, v in BOX.items() if "top" in k}},  # N01
         {"display": "inline", **_sides(("solid", 0.72, BLACK), bottom=NONE)},  # N03
-        {**LINE, "padding-left": "0.2em"},  # N07
+        {**LINE, "padding-bottom": "1px"},  # N07, S04, S06
     ],
     ids=["all", "top-bottom", "no-bottom", "padded"],
 )
