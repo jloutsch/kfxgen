@@ -6183,6 +6183,124 @@ def _inline_blocks_as_spans(body, style_resolver, block_tags):
     return renamed
 
 
+#: The blocks whose words `_picture_spans_as_blocks` splits round a block
+#: picture. Headings, list items and cells keep #233's line break: their
+#: titles, markers and cells are built from one paragraph.
+_SPLIT_FOR_PICTURE_TAGS = frozenset({"p", "div", "blockquote"})
+
+
+def _picture_spans_as_blocks(body, style_resolver):
+    """Rename each <span> (or other inline element) that its CSS draws as a
+    block, that holds a picture, and that is a child of a <p>, <div> or
+    <blockquote>, to a <div>, so the walk splits the paragraph round it.
+    Kindle Previewer 4.0.6 writes it as a block of its own, placed by its
+    text-align: pg33283 centres 649 equations so (P851 B01-B16, #851).
+    One of words alone keeps #233's line break.
+
+    Returns `(element, tag)` pairs to put back, as `_inline_blocks_as_spans`."""
+    if style_resolver is None:
+        return []
+    renamed = []
+    for elem in body.iterdescendants():
+        if not isinstance(elem.tag, str):
+            continue
+        local = _local_tag(elem.tag)
+        css = style_resolver(elem)
+        if local == "img" or not _draws_as_block(local, css):
+            continue
+        if local == "a" and elem.get("href") is not None:
+            # A link: renamed, it was lost (QA's C21 on #853).
+            continue
+        if _float_side(css):
+            # Floated, it stays in the paragraph, as Previewer keeps
+            # pg65580's `span.centerpic { float: left; width: 100% }`.
+            continue
+        if not any(
+            isinstance(d.tag, str) and _local_tag(d.tag) == "img"
+            for d in elem.iterdescendants()
+        ):
+            continue
+        # A child of the paragraph itself: inside a link or an <em> the
+        # paragraph would still be walked as words, round a <div>.
+        holder = elem.getparent()
+        if holder is None or _local_tag(holder.tag) not in _SPLIT_FOR_PICTURE_TAGS:
+            continue
+        renamed.append((elem, elem.tag))
+        elem.tag = elem.tag[: -len(local)] + "div"
+    return renamed
+
+
+def _rename_by_display(body, style_resolver, block_tags, renamed):
+    """Rename blocks drawn inline to spans (#780), then block pictures in a
+    paragraph's words to <div>s (#851); add both to `renamed` to put back.
+    Returns the inline spans and the split paragraphs: `[paragraph, words
+    before its first picture not yet flushed]` pairs, for those holding no block but its pictures. The
+    elements, not their `id()` (#712)."""
+    inline_spans = _inline_blocks_as_spans(body, style_resolver, block_tags)
+    if renamed is None:
+        return inline_spans, []
+    renamed.extend(inline_spans)
+    picture_divs = _picture_spans_as_blocks(body, style_resolver)
+    renamed.extend(picture_divs)
+    split = []
+    for div, _tag in picture_divs:
+        holder = div.getparent()
+        if any(holder is h for h, _n in split):
+            continue
+        others = (c for c in holder if not any(c is d for d, _t in picture_divs))
+        if not any(isinstance(c.tag, str) and c.tag in block_tags for c in others):
+            # Whether words come before the first picture: only those keep
+            # the first-line indent.
+            lead = [holder.text or ""]
+            for c in holder:
+                if c is div:
+                    break
+                lead.extend([*c.itertext(), c.tail or ""])
+            split.append([holder, bool("".join(lead).strip())])
+    return inline_spans, split
+
+
+def _split_paragraph_piece(split_paragraphs, elem, css, piece, style_resolver):
+    """`(style, spans)` for a split paragraph's words; for any other
+    container, `piece`'s own, unchanged. `piece` is (text, spans, the
+    container's style). A split paragraph's words take its own style, as Kindle Previewer 4.0.6 writes it (P851
+    B05, #851). The words before the first picture are its first line, as
+    the leaf branch makes it: the indent, the drop cap (#240) and an opening
+    span's margin folded into the indent (#781). The side margins are left
+    to `_carry_container_margins`, which adds the paragraph's to every
+    block it made (QA's C05, C08 on #853).
+
+    A drop cap is the first words' initial, even after an opening picture,
+    and each later piece of words drops its own first letter the same:
+    Previewer writes the paragraph's `$125`/`$126` on every piece (P851d
+    D1-D6), and the user chose to match it (2026-12-17). Previewer writes
+    them on the pictures too; kfxgen doesn't, as a picture has no letter."""
+    text, spans, container_style = piece
+    entry = next((e for e in split_paragraphs if e[0] is elem), None)
+    if entry is None or css is None:
+        return container_style, spans
+    style = _with_bidi(compute_block_style(css), elem, style_resolver)
+    drop = None
+    if len(entry) == 2 and _local_tag(elem.tag) == "p":
+        spans, drop = _initial(elem, css, text, spans, style_resolver)
+        size = next((run_font_size(f) for s, _n, f in spans if s == 0), None)
+        entry.append((drop, size) if drop and size else None)
+    elif len(entry) > 2 and entry[2]:
+        drop, size = entry[2]
+        spans = _with_initial(spans, drop, frozenset({make_size_flag(size)}))
+    if drop:
+        style["drop_cap"] = drop
+    if not entry[1]:
+        style["indent"] = None
+    else:
+        spans, style["indent"] = span_margin_as_indent(
+            spans, style["indent"], style["margin_left"]
+        )
+    entry[1] = False
+    style["margin_left"] = style["margin_right"] = None
+    return style, spans
+
+
 def extract_blocks_from_html(element, *args, **kwargs):
     """See `_extract_blocks`. Puts back the tags it renamed (#780)."""
     renamed = []
@@ -6314,9 +6432,10 @@ def _extract_blocks(
 
     # Blocks drawn inline are walked as spans (#780); `renamed` lets the
     # caller put their tags back.
-    inline_spans = _inline_blocks_as_spans(body, style_resolver, block_tags)
-    if renamed is not None:
-        renamed.extend(inline_spans)
+    # Block pictures in a paragraph's words split it (#851).
+    inline_spans, split_paragraphs = _rename_by_display(
+        body, style_resolver, block_tags, renamed
+    )
 
     def _holds_blocks(elem):
         """A block child: one in `block_tags`, or an <epub:switch> whose
@@ -7737,6 +7856,9 @@ def _extract_blocks(
             align = compute_block_style(css)["align"] if css is not None else None
             block_style = _with_bidi(
                 {"align": align} if align else None, elem, style_resolver, own=False
+            )
+            block_style, spans = _split_paragraph_piece(
+                split_paragraphs, elem, css, (text, spans, block_style), style_resolver
             )
             if align:
                 block_style = _start_end_align(block_style, css)

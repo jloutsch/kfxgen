@@ -27,7 +27,7 @@ LIMIT = 50
 # "path::function name": statements, as ruff counted them on 2026-12-14.
 OVER_LIMIT = {
     "plugin/kfxgen/converter.py::_assemble_chapters_by_coordinate": 162,
-    "plugin/kfxgen/converter.py::_extract_blocks": 696,
+    "plugin/kfxgen/converter.py::_extract_blocks": 695,
     "plugin/kfxgen/converter.py::_math_elem": 57,
     "plugin/kfxgen/converter.py::_rebuild_contents_page": 79,
     "plugin/kfxgen/converter.py::_space_between": 97,
