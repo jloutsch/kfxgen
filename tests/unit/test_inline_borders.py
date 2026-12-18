@@ -182,6 +182,15 @@ def test_side_and_top_padding_dont_bring_the_line_back(tmp_path):
     assert _bordered(tmp_path, inner, {**LINE, **pads}) == []
 
 
+def test_a_hidden_line_leaves_the_link_and_its_box_one_run(tmp_path):
+    # As K01: the line round them is gone, not left as a run with the link
+    # alone and the box on a second.
+    inner = '<span class="b"><a class="box" href="#z">one</a></span><i id="z"/>'
+    ((text, style),) = _runs(tmp_path, inner, {"b": LINE, "box": BOX})
+    assert text == "one"
+    assert "$93" in style and "$96" not in style
+
+
 def test_a_direction_on_the_same_run_stays(tmp_path):
     inner = '<a class="b" dir="rtl" href="#z">one</a><i id="z"/>'
     runs = _runs(tmp_path, inner, {"b": LINE})
