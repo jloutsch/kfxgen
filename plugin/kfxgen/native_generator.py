@@ -445,6 +445,19 @@ def _is_bidi_flag(flag):
     return isinstance(flag, tuple) and len(flag) == 2 and flag[0] == BIDI_FLAG
 
 
+def _is_link_underline(layer, links):
+    """Whether a layer's border is only a line under exactly a link's words,
+    with no padding: Kindle Previewer 4.0.6 writes it in a colour that shows
+    nothing, whichever element is inside the other (probes J859, N859, R859),
+    as the Kindle underlines links itself (#859)."""
+    start, end, _level, keys, _flags = layer
+    return (
+        [side for side, _spec in keys.get("border") or ()] == ["bottom"]
+        and not keys.get("padding")
+        and any(lk[:2] == [start, end] for lk in links)
+    )
+
+
 def _direction_layers(spans):
     """`spans` as Kindle Previewer 4.0.3 writes them with inline direction
     (#710): [(start, length, flags, bidi keys, under)], outer runs first.
@@ -497,6 +510,14 @@ def _direction_layers(spans):
                 links[-1][1] = s + n
             else:
                 links.append([s, s + n, None, None, f])
+    for serial in [k for k, r in ranges.items() if _is_link_underline(r, links)]:
+        # The rest of its keys stay; with none, it is no layer.
+        keys = ranges[serial][3]
+        ranges[serial][3] = {
+            k: v for k, v in keys.items() if k not in ("border", "padding")
+        }
+        if not ranges[serial][3]:
+            del ranges[serial]
     if not ranges and not links:
         return [(s, n, f, None, ()) for s, n, f in spans]
 

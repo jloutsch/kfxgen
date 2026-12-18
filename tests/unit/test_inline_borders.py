@@ -158,12 +158,28 @@ def _bordered(tmp_path, inner, css):
     ]
 
 
-@pytest.mark.parametrize("href", ["#z", "http://example.com/"])
-def test_a_links_own_line_under_it_is_not_drawn(tmp_path, href):
-    # J01, J07, J10, N10: Previewer gives it a colour that shows nothing, as
-    # the Kindle underlines links itself.
-    inner = f'<a class="b" href="{href}">one <b>two</b></a><i id="z"/>'
-    assert _bordered(tmp_path, inner, LINE) == []
+@pytest.mark.parametrize(
+    "inner",
+    [
+        '<a class="b" href="#z">one <b>two</b></a>',  # J01, J07, N10
+        '<a class="b" href="http://example.com/">one</a>',  # J10
+        '<a href="#z"><span class="b">one</span></a>',  # R01
+        '<span class="b"><a href="#z">one</a></span>',  # R02
+        '<span class="b"><b><a href="#z">one</a></b></span>',  # R12
+    ],
+    ids=["own", "web", "inside", "round", "deep"],
+)
+def test_a_line_under_exactly_a_links_words_is_not_drawn(tmp_path, inner):
+    # Previewer gives it a colour that shows nothing, as the Kindle
+    # underlines links itself.
+    assert _bordered(tmp_path, inner + '<i id="z"/>', LINE) == []
+
+
+def test_a_direction_on_the_same_run_stays(tmp_path):
+    inner = '<a class="b" dir="rtl" href="#z">one</a><i id="z"/>'
+    runs = _runs(tmp_path, inner, {"b": LINE})
+    assert [t for t, st in runs if "$682" in st] == ["one"]
+    assert not [t for t, st in runs if "$96" in st]
 
 
 @pytest.mark.parametrize(
@@ -186,10 +202,16 @@ def test_a_links_other_borders_are_drawn(tmp_path, css):
     [
         '<a class="b">one</a>',  # N11
         '<a class="b" id="n">one</a>',  # N12
-        '<a href="#z"><span class="b">one</span></a><i id="z"/>',  # J05
-        '<span class="b"><a href="#z">one</a></span><i id="z"/>',  # J06
+        '<a href="#z"><span class="b">one</span> two</a><i id="z"/>',  # R04
+        '<a href="#z">two <span class="b">one</span></a><i id="z"/>',
     ],
-    ids=["no-href", "named", "inside-a-link", "round-a-link"],
+    ids=["no-href", "named", "a-links-start", "a-links-end"],
 )
-def test_a_line_under_words_that_are_no_link_of_its_own_is_drawn(tmp_path, inner):
+def test_a_line_under_words_that_are_not_just_a_link_is_drawn(tmp_path, inner):
     assert _bordered(tmp_path, inner, LINE) == ["one"]
+
+
+def test_a_line_under_a_link_and_more_is_drawn(tmp_path):
+    # R03.
+    inner = '<span class="b">two <a href="#z">one</a></span><i id="z"/>'
+    assert _bordered(tmp_path, inner, LINE) == ["two one"]
