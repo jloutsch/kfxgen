@@ -224,11 +224,11 @@ def test_vertical_text_is_left_alone():
     assert [b["text"] for b in blocks] == ["x = 1 x = 2"]
 
 
-def _drops(body, holder_css=None):
+def _drops(body, holder_css=None, more=None):
     """(words, drop cap) per block, a box's from its own paragraph."""
     from tests.unit.test_drop_caps import _resolver as with_first
 
-    css = {**_css(), "dc": holder_css or {"display": "block"}}
+    css = {**_css(), "dc": holder_css or {"display": "block"}, **(more or {})}
     res = with_first(css, {"dc": {"float": "left", "font-size": "3em"}})
     root = etree.fromstring(
         f'<html xmlns="{XHTML}"><body>{body}</body></html>'.encode()
@@ -244,22 +244,70 @@ def _drops(body, holder_css=None):
     return out
 
 
-def test_an_initial_inside_the_first_box_drops_there_only():
-    # E859 E01, E02: the paragraph's first letter is the first box's, and
-    # Previewer drops none after it. Device-seen on #858 (D1).
+@pytest.mark.parametrize(
+    "space, later",
+    [(v, None) for v in ("pre-wrap", "pre", "pre-line", "nowrap")]
+    + [("normal", 1), (None, 1)],
+)
+def test_after_an_initial_inside_the_first_box(monkeypatch, space, later):
+    # QA's V01-V19, X50-X57 on #858: Previewer drops no letter after the
+    # first box when its white-space isn't normal (E859 E01; device-seen, D1),
+    # and every later piece's own when it is (K06).
+    monkeypatch.setitem(LV, "white-space", space)
     assert _drops(f'<p class="dc">{_lines(n=3)} b</p>') == [
         ("x = 1", 1),
-        ("x = 2", None),
-        ("x = 3", None),
-        ("b", None),
+        ("x = 2", later),
+        ("x = 3", later),
+        ("b", later),
     ]
 
 
-def test_a_span_initial_inside_the_first_box_drops_there_only():
-    # E859 E03, E04.
+def test_a_later_boxs_white_space_doesnt_matter():
+    # X54, X55.
+    css = {"display": "inline-block", "width": "96%"}
+    for first, second, later in (("pre-wrap", "normal", None), ("normal", "pre", 1)):
+        body = (
+            f'<p class="dc"><code class="{first}">x1</code>'
+            f'<code class="{second}">x2</code></p>'
+        )
+        more = {c: {**css, "white-space": c} for c in (first, second)}
+        assert _drops(body, more=more) == [("x1", 1), ("x2", later)]
+
+
+@pytest.mark.parametrize(
+    "body, words",
+    [
+        # T05, T06: not the box's, where an element inside it holds the letter.
+        ('<code class="no"><b class="pre">x1</b></code>', ["x1", "x2"]),
+        ('<code class="no"><i/><!-- c --><b class="pre">x1</b></code>', ["x1", "x2"]),
+        ('<code class="pre-box"><b class="no-text">x1</b></code>', ["x1", "x2"]),
+        # T01: words first, in a pre-wrap <p>; T07's reverse order of holders.
+        ('<b class="pre">Once</b> ', ["Once", "x2"]),
+        ('<i class="no-text"/><b class="no-text">Once</b> ', ["Once", "x2"]),
+    ],
+)
+def test_the_first_letters_own_white_space_decides(body, words):
+    box = {"display": "inline-block", "width": "96%"}
+    more = {
+        "no": {**box, "white-space": "normal"},
+        "pre-box": {**box, "white-space": "pre-wrap"},
+        "pre": {"white-space": "pre-wrap"},
+        "no-text": {"white-space": "normal"},
+    }
+    later = None if 'class="pre">' in body else 1
+    found = _drops(f'<p class="dc">{body}<code class="no">x2</code></p>', more=more)
+    assert found == [(words[0], 1), (words[1], later)]
+
+
+@pytest.mark.parametrize("space, later", [("pre-wrap", None), ("normal", 1)])
+def test_after_a_span_initial_inside_the_first_box(monkeypatch, space, later):
+    # E859 E03, E04; QA's R12, R13.
+    monkeypatch.setitem(LV, "white-space", space)
     from tests.unit.test_drop_caps import _resolver as with_first
 
-    css = {**_css(), "cap": {"float": "left", "font-size": "3em"}}
+    # The span's is inherited from the box, which this resolver doesn't do.
+    cap = {"float": "left", "font-size": "3em", "white-space": space}
+    css = {**_css(), "cap": cap}
     box = '<code class="lv"><span class="cap">O</span>nce</code>'
     root = etree.fromstring(
         f'<html xmlns="{XHTML}"><body><p class="p">{box}{_lines(n=1)} b</p>'
@@ -272,7 +320,7 @@ def test_a_span_initial_inside_the_first_box_drops_there_only():
         inner = (b.get("blocks") or [b])[0]
         drop = (inner.get("block_style") or {}).get("drop_cap")
         out.append((inner["text"].strip(), drop))
-    assert out == [("Once", 1), ("x = 1", None), ("b", None)]
+    assert out == [("Once", 1), ("x = 1", later), ("b", later)]
 
 
 def test_a_box_among_words_drops_its_initial_as_they_do():

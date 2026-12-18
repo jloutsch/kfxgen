@@ -88,3 +88,31 @@ def test_a_paragraphs_own_or_a_drop_caps_is_no_runs(found, pid):
 
 def test_a_links_own_line_under_it_is_not_drawn(found):
     assert _bordered(found, "X11", "$96") == []
+
+
+@pytest.mark.parametrize("vertical", ["body", ".v"])
+def test_in_vertical_text_the_padding_keeps_its_sides(calibre, vertical):  # noqa: F811
+    # QA's X08, X27 on #858: kfxgen's slots for a vertical file's paddings
+    # (#247) turned a run's a quarter. T11: not in a vertical block of a
+    # horizontal page, whose slots aren't turned.
+    tmp, _env, _version = calibre
+    name = f"p859v{vertical.strip('.')}"
+    epub, kfx = tmp / f"{name}.epub", tmp / f"{name}.kfx"
+    css = (
+        f"{vertical} {{ writing-mode: vertical-rl; -epub-writing-mode: vertical-rl }}"
+        " .pad { border: 1px solid black; padding: 0.1em 0.2em 0.3em 0.4em }"
+    )
+    body = (
+        "<h1>Chapter</h1><p>X14 words.</p>"
+        '<div class="v"><p>X13 a <span class="pad">X13 box</span> z</p></div>'
+    )
+    _write(epub, vertical == "body", css, css, ch1=body)
+    _ebook_convert(calibre, epub, kfx, True)
+    ((text, style),) = _bordered(_found(load_fragments(kfx)), "X13")
+    assert text == "X13 box"
+    assert {k: float(style[k]["$307"]) for k in ("$52", "$55", "$54", "$53")} == {
+        "$52": 0.1,
+        "$55": 0.2,
+        "$54": 0.3,
+        "$53": 0.4,
+    }

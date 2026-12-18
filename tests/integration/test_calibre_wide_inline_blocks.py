@@ -25,6 +25,8 @@ pytestmark = [pytest.mark.slow, pytest.mark.integration]
 CSS = (
     ".code { background-color: rgb(220, 220, 255); display: inline-block;"
     " width: 96%; padding-left: 5px; padding-right: 5px; white-space: pre-wrap }"
+    " .plain { display: inline-block; width: 96% }"
+    " .keep { white-space: pre-wrap }"
     " .narrow { display: inline-block; width: 40% }"
     " .half { display: inline-block; width: 50%; background-color: #e0e0e0 }"
     " .dc::first-letter { float: left; font-size: 3em }"
@@ -36,6 +38,9 @@ BODY = (
     '<p><span class="narrow">N1 one</span> <span class="narrow">N2 two</span></p>'
     '<p>H1a before <span class="half">H1 wide</span> H1b after</p>'
     '<p class="dc"><code class="code">D1 first</code><code class="code">D2 next</code></p>'
+    '<p class="dc"><code class="plain">E1 first</code><code class="plain">E2 next</code></p>'
+    '<p class="dc keep"><code class="plain">F1 first</code>'
+    '<code class="plain">F2 next</code></p>'
     '<p><!-- c --><code class="code">C1 after a comment</code></p>'
     '<p><span class="cap">O</span><code class="code">nce S1</code>'
     '<code class="code">S2 next</code></p>'
@@ -100,6 +105,16 @@ def test_the_initial_inside_the_first_box_drops_there_only(entries):
     styles = {text: own for text, own, _p in entries}
     assert int(styles["D1 first"].get("$125")) == 3
     assert "$125" not in styles["D2 next"]
+
+
+def test_with_normal_white_space_the_later_box_drops_too(entries):
+    # QA's K06 and V05 on #858; X57: pre-wrap inherited from the <p> counts.
+    styles = {text: own for text, own, _p in entries}
+    assert [t for t in ("E1 first", "E2 next") if "$125" in styles[t]] == [
+        "E1 first",
+        "E2 next",
+    ]
+    assert "$125" in styles["F1 first"] and "$125" not in styles["F2 next"]
 
 
 def test_a_comment_before_a_box_keeps_the_file(entries):

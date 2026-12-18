@@ -2277,6 +2277,10 @@ def _inline_layer(elem, css):
         and str(css.get("float") or "none").strip().lower() == "none"
     ):
         border, padding = _css_border(css), _box_padding(css) or {}
+        if elem.get(_V_AUTHOR) is not None and elem.get(_VERTICAL) is None:
+            # `_vertical_box` put them in a block's slots; a run's stay on
+            # their own sides (QA's X08, X27 on #858).
+            padding = {_VERTICAL_SLOTS[slot]: v for slot, v in padding.items()}
         if border:
             keys["border"] = tuple(sorted(border.items()))
             keys["padding"] = tuple(sorted(padding.items()))
@@ -6415,12 +6419,23 @@ def _rename_by_display(body, style_resolver, block_tags, renamed):
     return inline_spans, split
 
 
+def _opens_in_normal_space(holder, style_resolver):
+    """Whether the element holding a paragraph's first letter has normal
+    white-space, which decides whether Kindle Previewer 4.0.6 drops the later
+    pieces' letters too (QA's V01-V19 on #858; T859 T01-T07)."""
+    text = holder.xpath("(.//text()[normalize-space()])[1]")
+    if not text:
+        return True
+    elem = text[0].getparent()
+    css = style_resolver(elem.getparent() if text[0].is_tail else elem)
+    return str((css or {}).get("white-space") or "normal").strip().lower() == "normal"
+
+
 def _leaf_initial(elem, css, piece, split_paragraphs, style_resolver):
     """`_initial` for a <p>; for a line-wide box split from one, the <p>'s:
-    after words or a lone initial the box drops its own first letter, as each
-    piece of words does (#851), since Previewer writes the paragraph's
-    `$125`/`$126` on each box (QA's K07, R14 on #858). `piece` is
-    (text, spans)."""
+    the box drops its own first letter, as each piece of words does (#851),
+    since Previewer writes the paragraph's `$125`/`$126` on each box (QA's
+    K06, K07, R14 on #858). `piece` is (text, spans)."""
     text, spans = piece
     if _local_tag(elem.tag) == "p":
         return _initial(elem, css, text, spans, style_resolver)
@@ -6431,21 +6446,16 @@ def _leaf_initial(elem, css, piece, split_paragraphs, style_resolver):
     entry = next((e for e in split_paragraphs if e[0] is holder), None)
     if entry is None:
         return spans, None
-    first = len(entry) == 2
-    spans, drop = _piece_initial(entry, holder, None, text, spans, style_resolver)
-    if first:
-        # The paragraph's first letter is in this box: Previewer drops none
-        # after it (E859 E01-E04; #858's D1 on the Paperwhite).
-        entry[2:] = [None]
-    return spans, drop
+    return _piece_initial(entry, holder, None, text, spans, style_resolver)
 
 
 def _piece_initial(entry, holder, css, text, spans, style_resolver):
     """`(spans, drop)` for a piece of a split paragraph, words or a box.
     The first piece takes the <p>'s initial (#240) and records its size in
     `entry`; each later one drops its own first letter at that size, as
-    Previewer writes `$125`/`$126` on every piece (P851d D1-D6; QA's K07,
-    R14 on #858). `css` is the <p>'s, else read here."""
+    Previewer writes `$125`/`$126` on every piece (P851d D1-D6; QA's K06,
+    K07, R14 on #858), unless the first letter's white-space isn't normal
+    (#858's D1, seen on the Paperwhite). `css` is the <p>'s, else read here."""
     if _local_tag(holder.tag) != "p":
         return spans, None
     if len(entry) == 2:
@@ -6453,7 +6463,8 @@ def _piece_initial(entry, holder, css, text, spans, style_resolver):
             css = style_resolver(holder)
         spans, drop = _initial(holder, css, text, spans, style_resolver)
         size = next((run_font_size(f) for s, _n, f in spans if s == 0), None)
-        entry.append((drop, size) if drop and size else None)
+        repeats = drop and size and _opens_in_normal_space(holder, style_resolver)
+        entry.append((drop, size) if repeats else None)
         return spans, drop
     if not entry[2]:
         return spans, None
