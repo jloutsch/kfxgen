@@ -100,6 +100,31 @@ _BIDI_SYMBOLS = {
     "plaintext": "$679",
     "normal": "$350",
 }
+#: An inline element's run over its whole text: its direction (#710), and its
+#: border and the padding inside it (#859), each a key with no one symbol.
+_LAYER_KEYS = (*_BIDI_KEYS, ("border", "border"), ("padding", "padding"))
+
+
+def _apply_layer(value, keys):
+    """Write an inline element's own `_LAYER_KEYS` into its run's $157."""
+    for sym, v in keys:
+        if sym == "border":
+            _apply_border(value, dict(v), is_table=False)
+        elif sym == "padding":
+            # In the run's own ems, or a %, as Kindle Previewer 4.0.6 writes
+            # it (B10, G02, G11), unlike a box's line heights and shares.
+            for side, n in v:
+                unit = "$314" if isinstance(n, tuple) else "$308"
+                n = n[1] if isinstance(n, tuple) else n
+                if n:
+                    value[IS(_RUN_PADDING_KEYS[side])] = IonStruct(
+                        IS("$307"), IonDecimal(f"{n:.6g}"), IS("$306"), IS(unit)
+                    )
+        else:
+            value[IS(sym)] = v if sym == "$10" else IS(_BIDI_SYMBOLS[v])
+
+
+_RUN_PADDING_KEYS = {"top": "$52", "left": "$53", "bottom": "$54", "right": "$55"}
 
 
 def _symbols_used(fragments):
@@ -420,6 +445,19 @@ def _is_bidi_flag(flag):
     return isinstance(flag, tuple) and len(flag) == 2 and flag[0] == BIDI_FLAG
 
 
+def _is_link_underline(layer, links):
+    """Whether a layer's border is only a line under exactly a link's words,
+    with no padding between: Kindle Previewer 4.0.6 writes it in a colour that
+    shows nothing, whichever element is inside the other (probes J859, N859,
+    R859, S859), as the Kindle underlines links itself (#859)."""
+    start, end, _level, keys, _flags = layer
+    return (
+        [side for side, _spec in keys.get("border") or ()] == ["bottom"]
+        and not dict(keys.get("padding") or ()).get("bottom")
+        and any(lk[:2] == [start, end] for lk in links)
+    )
+
+
 def _direction_layers(spans):
     """`spans` as Kindle Previewer 4.0.3 writes them with inline direction
     (#710): [(start, length, flags, bidi keys, under)], outer runs first.
@@ -472,6 +510,14 @@ def _direction_layers(spans):
                 links[-1][1] = s + n
             else:
                 links.append([s, s + n, None, None, f])
+    for serial in [k for k, r in ranges.items() if _is_link_underline(r, links)]:
+        # The rest of its keys stay; with none, it is no layer.
+        keys = ranges[serial][3]
+        ranges[serial][3] = {
+            k: v for k, v in keys.items() if k not in ("border", "padding")
+        }
+        if not ranges[serial][3]:
+            del ranges[serial]
     if not ranges and not links:
         return [(s, n, f, None, ()) for s, n, f in spans]
 
@@ -7541,10 +7587,7 @@ class NativeKFXGenerator:
                 _rotate_margins(frag.value)
             elif rotation:
                 _drop_default_left(frag.value)
-            for sym, value in bidi:
-                frag.value[IS(sym)] = (
-                    value if sym == "$10" else IS(_BIDI_SYMBOLS[value])
-                )
+            _apply_layer(frag.value, bidi)
             self.fragments.append(frag)
             if kind == "_em" and name not in extra_style_names:
                 extra_style_names.append(name)
@@ -8003,7 +8046,11 @@ class NativeKFXGenerator:
             if fs != 1.0 and not chunk.get("own_size"):
                 return fs
             counts = +_chars_by_px(chunk)
-            if len(counts) == 1:
+            # Not a lone drop cap's, which is sized to its lines: its
+            # paragraph's size, as Previewer writes it (#858's D3).
+            if len(counts) == 1 and not (chunk.get("block_style") or {}).get(
+                "drop_cap_alone"
+            ):
                 return _rem(next(iter(counts)))
             return _rem((chunk.get("block_style") or {}).get("font_size"))
 
@@ -8014,7 +8061,10 @@ class NativeKFXGenerator:
             # to 5 drop 4, 6 5, 8 6, 10 7. Below 1.5 it makes none.
             n = (chunk.get("block_style") or {}).get("drop_cap")
             text = chunk.get("text") or ""
-            if not n or not text[n:].strip():
+            # A split paragraph's piece drops even a lone initial (#858 R14).
+            if not n or not (
+                text[n:].strip() or chunk["block_style"].get("drop_cap_alone")
+            ):
                 return None
             px = None
             for s, length, flags in chunk.get("spans") or []:
@@ -8855,7 +8905,7 @@ class NativeKFXGenerator:
                     }
                     bidi = tuple(
                         (sym, bidi_keys[name])
-                        for name, sym in _BIDI_KEYS
+                        for name, sym in _LAYER_KEYS
                         if bidi_keys.get(name)
                     )
                     if not flags and not bidi:
