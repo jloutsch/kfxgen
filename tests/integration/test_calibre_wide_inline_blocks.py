@@ -26,11 +26,15 @@ CSS = (
     ".code { background-color: rgb(220, 220, 255); display: inline-block;"
     " width: 96%; padding-left: 5px; padding-right: 5px; white-space: pre-wrap }"
     " .narrow { display: inline-block; width: 40% }"
+    " .half { display: inline-block; width: 50%; background-color: #e0e0e0 }"
+    " .dc::first-letter { float: left; font-size: 3em }"
 )
 BODY = (
     "<h1>Chapter</h1><p>V00 A paragraph.</p>"
     '<p><code class="code">L1 import x</code> <code class="code">L2 x.run()</code></p>'
     '<p><span class="narrow">N1 one</span> <span class="narrow">N2 two</span></p>'
+    '<p>H1a before <span class="half">H1 wide</span> H1b after</p>'
+    '<p class="dc"><code class="code">D1 first</code><code class="code">D2 next</code></p>'
     "<p>V99 A paragraph.</p>"
 )
 
@@ -80,3 +84,15 @@ def test_each_code_line_is_its_own_filled_box(entries, line):
 def test_narrow_ones_stay_in_one_paragraph(entries):
     # #785, parked: Previewer writes these as a table row.
     assert any(text == "N1 one N2 two" for text, _o, _p in entries)
+
+
+def test_a_half_width_box_between_words_stays_in_them(entries):
+    # QA's K09 on #858: Previewer keeps a 50-92% box among words inline.
+    assert any(text == "H1a before H1 wide H1b after" for text, _o, _p in entries)
+
+
+@pytest.mark.parametrize("line", ["D1 first", "D2 next"])
+def test_boxes_in_a_drop_cap_paragraph_drop_their_initial(entries, line):
+    # QA's K06 on #858: main and Previewer keep the paragraph's drop cap.
+    own = next(own for text, own, _p in entries if text == line)
+    assert int(own.get("$125")) == 3, own

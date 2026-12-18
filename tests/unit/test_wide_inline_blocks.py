@@ -152,5 +152,142 @@ def test_a_floated_one_is_left_alone():
 @pytest.mark.parametrize("tag", ["div", "p"])
 def test_a_block_tag_keeps_its_own_handling(tag):
     # #780's rule: a <div> drawn inline with a width stays a block already.
-    assert not _conv._fills_its_line(tag, {"display": "inline-block", "width": "96%"})
-    assert _conv._fills_its_line("span", {"display": "inline-block", "width": "96%"})
+    assert not _conv._line_share(tag, {"display": "inline-block", "width": "96%"})
+    assert _conv._line_share("span", {"display": "inline-block", "width": "96%"}) == 96
+
+
+@pytest.mark.parametrize("width", ["50%", "80%", "92%"])
+def test_narrower_than_93_between_words_stays_in_the_words(width):
+    # QA's WA, WB, WE91-92, K09 and K14 on #858: Previewer keeps it inline.
+    body = 'a <code class="w">x = 1</code> b'
+    for holder in ("p", "blockquote"):
+        assert _shape(f"<{holder}>{body}</{holder}>", _css(w=width)) == [
+            (None, "a x = 1 b", None)
+        ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        'a <code class="w">x = 1</code>',  # QA's WF50: words before only
+        '<code class="w">x = 1</code> b',  # WG: words after only
+        'x<code class="w">x = 1</code>',  # WI
+        'a <b>bold</b> <code class="w">x = 1</code>',  # words in an element
+        '<br/>a <code class="w">x = 1</code>',  # words after a line break
+        '<code class="w">x = 1</code><b></b> b',  # words after an element
+    ],
+)
+def test_words_on_either_side_keep_it_in_the_words(body):
+    assert len(_shape(f"<p>{body}</p>", _css(w="80%"))) == 1
+
+
+def test_at_93_or_more_words_beside_it_dont_keep_it():
+    # QA's WE93: Previewer splits it.
+    assert [
+        s[1] for s in _shape('<p>a <code class="w">x = 1</code> b</p>', _css(w="93%"))
+    ] == [
+        "a",
+        "x = 1",
+        "b",
+    ]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<code class="w">x = 1</code><br/>b',  # QA's WH: a <br/> ends its line
+        'a<br/><code class="w">x = 1</code>',
+        '<div class="p">a</div><code class="w">x = 1</code>',
+    ],
+)
+def test_a_line_break_or_block_ends_the_words_beside_it(body):
+    css = {**_css(), "w": {**LV, "width": "50%"}}
+    assert ("box", "x = 1", FILL) in _shape(f"<div>{body}</div>", css)
+
+
+def test_a_named_anchor_so_set_stays_in_the_words():
+    # QA's K16: Previewer keeps `<a class="w96" id>` inline.
+    css = {**_css(), "w": {"display": "inline-block", "width": "96%"}}
+    body = '<p class="p">a <a class="w" id="n">one</a> b</p>'
+    assert [s[1] for s in _shape(body, css)] == ["a one b"]
+
+
+def test_vertical_text_is_left_alone():
+    # QA's KV1: Previewer keeps 96% lines in vertical text inline.
+    css = {**_css(), "v": {"writing-mode": "vertical-rl"}}
+    root = etree.fromstring(
+        f'<html xmlns="{XHTML}"><body class="v"><p class="p">{_lines()}</p></body></html>'.encode()
+    )
+    blocks = _conv.extract_blocks_from_html(
+        root, style_resolver=_resolver(css), base_href="c.xhtml"
+    )
+    assert [b["text"] for b in blocks] == ["x = 1 x = 2"]
+
+
+def _drops(body, holder_css=None):
+    """(words, drop cap) per block, a box's from its own paragraph."""
+    from tests.unit.test_drop_caps import _resolver as with_first
+
+    css = {**_css(), "dc": holder_css or {"display": "block"}}
+    res = with_first(css, {"dc": {"float": "left", "font-size": "3em"}})
+    root = etree.fromstring(
+        f'<html xmlns="{XHTML}"><body>{body}</body></html>'.encode()
+    )
+    out = []
+    for b in _conv.extract_blocks_from_html(
+        root, style_resolver=res, base_href="c.xhtml"
+    ):
+        inner = (b.get("blocks") or [b])[0]
+        out.append(
+            (inner["text"].strip(), (inner.get("block_style") or {}).get("drop_cap"))
+        )
+    return out
+
+
+def test_boxes_alone_in_a_drop_cap_paragraph_drop_their_initial():
+    # QA's K06 on #858: Previewer writes the paragraph's $125/$126 on each.
+    assert _drops(f'<p class="dc">{_lines()}</p>') == [("x = 1", 1), ("x = 2", 1)]
+
+
+def test_a_box_among_words_drops_its_initial_as_they_do():
+    # QA's K07 on #858.
+    body = f'<p class="dc">Once a {_lines(n=1)} b</p>'
+    assert _drops(body) == [("Once a", 1), ("x = 1", 1), ("b", 1)]
+
+
+@pytest.mark.parametrize("width", ["50%", "80%"])
+def test_lines_alone_side_by_side_are_each_a_block(width):
+    # QA's WC and WJ on #858: no words beside either, both split, both
+    # filled. As <span>s: the first, renamed before the second was looked
+    # at, counted as words beside it.
+    css = {**_css(), "w": {**LV, "width": width}}
+    assert _shape(f'<p class="p">{_lines("span", "w")}</p>', css) == [
+        ("box", "x = 1", FILL),
+        ("box", "x = 2", FILL),
+    ]
+
+
+def test_only_a_paragraph_drops_its_boxes_initials():
+    # As a <div> or <blockquote> has no drop cap of its own (#240): the
+    # resolver reads `::first-letter` on a <p> only.
+    for holder in ("div", "blockquote"):
+        body = f'<{holder} class="dc">{_lines()}</{holder}>'
+        assert _drops(body) == [("x = 1", None), ("x = 2", None)]
+
+
+def test_a_block_picture_span_drops_no_initial():
+    # #851 left pictures without one; this PR doesn't change it.
+    span = {"display": "block"}
+    body = '<p class="dc">Once a <span class="pic">cap <img src="i.png"/></span> b</p>'
+    from tests.unit.test_drop_caps import _resolver as with_first
+
+    css = {**_css(), "dc": {"display": "block"}, "pic": span}
+    res = with_first(css, {"dc": {"float": "left", "font-size": "3em"}})
+    root = etree.fromstring(
+        f'<html xmlns="{XHTML}"><body>{body}</body></html>'.encode()
+    )
+    blocks = _conv.extract_blocks_from_html(
+        root, style_resolver=res, base_href="c.xhtml"
+    )
+    pic = [b for b in blocks if "cap" in (b.get("text") or "")]
+    assert pic and all(not (b.get("block_style") or {}).get("drop_cap") for b in pic)
