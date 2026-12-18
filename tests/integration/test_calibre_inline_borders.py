@@ -38,6 +38,8 @@ BODY = (
     '<ul><li>X08 a <span class="b">X08 box</span> z</li></ul>'
     '<table><tr><td>X09 a <span class="b">X09 box</span> z</td><td>x</td></tr></table>'
     '<h2>X10 a <span class="b">X10 box</span> z</h2>'
+    '<p>X11 a <a class="u" href="#x11" id="x11">X11 link</a> z</p>'
+    '<p>X12 a <a class="b" href="#x11">X12 box</a> z</p>'
     "<p>V99 A paragraph.</p>"
 )
 
@@ -56,7 +58,7 @@ def _bordered(found, pid, key="$93"):
     return [(t, st) for t, st in runs if key in st]
 
 
-@pytest.mark.parametrize("pid", ["X01", "X04", "X05", "X08", "X09", "X10"])
+@pytest.mark.parametrize("pid", ["X01", "X04", "X05", "X08", "X09", "X10", "X12"])
 def test_the_box_is_one_run(found, pid):
     ((text, style),) = _bordered(found, pid)
     assert text == f"{pid} box"
@@ -82,3 +84,7 @@ def test_one_side_in_its_colour(found):
 @pytest.mark.parametrize("pid", ["X06", "X07"])
 def test_a_paragraphs_own_or_a_drop_caps_is_no_runs(found, pid):
     assert _bordered(found, pid) == []
+
+
+def test_a_links_own_line_under_it_is_not_drawn(found):
+    assert _bordered(found, "X11", "$96") == []

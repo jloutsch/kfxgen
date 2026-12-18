@@ -144,3 +144,52 @@ def test_no_border_to_draw_on_the_run(css):
     blocks = _blocks('<p>a <span class="b">one</span> z</p>', _resolver({"b": css}))
     flags = [f for b in blocks for _s, _n, fl in b["spans"] for f in fl]
     assert not [f for f in flags if bidi_of(f)]
+
+
+LINE = {"display": "inline", **_sides(NONE, bottom=("solid", 0.72, "rgb(204, 0, 0)"))}
+
+
+def _bordered(tmp_path, inner, css):
+    css = {"b": css}
+    return [
+        t
+        for t, st in _runs(tmp_path, inner, css)
+        if {"$93", "$94", "$95", "$96", "$97"} & set(st)
+    ]
+
+
+@pytest.mark.parametrize("href", ["#z", "http://example.com/"])
+def test_a_links_own_line_under_it_is_not_drawn(tmp_path, href):
+    # J01, J07, J10, N10: Previewer gives it a colour that shows nothing, as
+    # the Kindle underlines links itself.
+    inner = f'<a class="b" href="{href}">one <b>two</b></a><i id="z"/>'
+    assert _bordered(tmp_path, inner, LINE) == []
+
+
+@pytest.mark.parametrize(
+    "css",
+    [
+        BOX,  # J04
+        {**LINE, **{k: v for k, v in BOX.items() if "top" in k}},  # N01
+        {"display": "inline", **_sides(("solid", 0.72, BLACK), bottom=NONE)},  # N03
+        {**LINE, "padding-left": "0.2em"},  # N07
+    ],
+    ids=["all", "top-bottom", "no-bottom", "padded"],
+)
+def test_a_links_other_borders_are_drawn(tmp_path, css):
+    inner = '<a class="b" href="#z">one</a><i id="z"/>'
+    assert _bordered(tmp_path, inner, css) == ["one"]
+
+
+@pytest.mark.parametrize(
+    "inner",
+    [
+        '<a class="b">one</a>',  # N11
+        '<a class="b" id="n">one</a>',  # N12
+        '<a href="#z"><span class="b">one</span></a><i id="z"/>',  # J05
+        '<span class="b"><a href="#z">one</a></span><i id="z"/>',  # J06
+    ],
+    ids=["no-href", "named", "inside-a-link", "round-a-link"],
+)
+def test_a_line_under_words_that_are_no_link_of_its_own_is_drawn(tmp_path, inner):
+    assert _bordered(tmp_path, inner, LINE) == ["one"]

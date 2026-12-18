@@ -2261,13 +2261,15 @@ def _leading_float(node, style_resolver):
     return None, False
 
 
-def _inline_layer(elem, css):
+def _inline_layer(elem, css, is_link):
     """What an inline element writes as one run over its whole text, with the
     runs inside layered on it: its direction (`_inline_bidi`) and its CSS
     border with the padding inside it (#859), as Kindle Previewer 4.0.6
-    writes them (probes B859, E859). Not a floated one's: Previewer writes it
-    as a container of its own (G15), or as a drop cap with no border (E07).
-    Nor a block's, which is its own box (G03)."""
+    writes them (probes B859, E859, J859, N859). Not a floated one's:
+    Previewer writes it as a container of its own (G15), or as a drop cap with no border (E07).
+    Nor a block's, which is its own box (G03). Nor a line under a link, its
+    own and with no padding: Previewer gives it a colour that shows nothing,
+    as the Kindle underlines links itself (J01, J07, N07, N10)."""
     keys = _inline_bidi(elem, css)
     css = css or {}
     if (
@@ -2276,10 +2278,10 @@ def _inline_layer(elem, css):
         in ("inline", "inline-block")
         and str(css.get("float") or "none").strip().lower() == "none"
     ):
-        border = _css_border(css)
-        if border:
+        border, padding = _css_border(css), _box_padding(css) or {}
+        if border and not (is_link and set(border) == {"bottom"} and not padding):
             keys["border"] = tuple(sorted(border.items()))
-            keys["padding"] = tuple(sorted((_box_padding(css) or {}).items()))
+            keys["padding"] = tuple(sorted(padding.items()))
     return keys
 
 
@@ -2980,7 +2982,7 @@ def _walk_inline(
     if local in _MONO_TAGS and "font-family" not in (own_css or {}):
         cur.add(make_mono_flag(("monospace",)))
     if not is_root:
-        keys = _inline_layer(elem, own_css)
+        keys = _inline_layer(elem, own_css, starts_link)
         if keys.keys() - {"lang"}:
             # Its own direction or border: a run over its whole text, its
             # language in it (#710's P02, #859's G08).
