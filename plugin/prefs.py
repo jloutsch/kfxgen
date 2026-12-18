@@ -29,3 +29,9 @@ prefs.defaults["open_at_cover"] = False
 # them (#586). The per-conversion CLI option
 # `--kfxgen-disable-approximate-pages` can also turn them off; the two are OR'd.
 prefs.defaults["disable_approximate_pages"] = False
+
+# Global default for "Book type" (`cde_content_type` in `kindle_title_metadata`,
+# #800). "PDOC" -> personal document (the default, byte-identical to prior
+# versions). "EBOK" -> book (needed for X-Ray and Word Wise). The per-conversion
+# `--kfxgen-book-type` option or KFX Output panel can also select EBOK.
+prefs.defaults["book_type"] = "PDOC"
