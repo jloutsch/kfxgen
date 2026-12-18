@@ -291,3 +291,109 @@ def test_a_block_picture_span_drops_no_initial():
     )
     pic = [b for b in blocks if "cap" in (b.get("text") or "")]
     assert pic and all(not (b.get("block_style") or {}).get("drop_cap") for b in pic)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<p class="p"><!-- c --><code class="lv">x = 1</code><!-- c --></p>',
+        '<p class="p">a <!-- c --><code class="lv">x = 1</code></p>',
+    ],
+)
+def test_a_comment_before_a_box_keeps_the_file(body):
+    # QA's R11 and M03 on #858: itertext() on the comment raised, and calibre
+    # left the whole file out of the book.
+    assert ("box", "x = 1", FILL) in _shape(body)
+
+
+def test_a_comment_before_a_picture_span_keeps_the_file():
+    # QA's M01 and M02 on #858: the same fault, on main, for #851's spans.
+    css = {**_css(), "pic": {"display": "block"}}
+    body = '<p class="p">a <!-- c --><span class="pic"><img src="i.png"/></span> b</p>'
+    assert [s[1] for s in _shape(body, css)][::2] == ["a", "b"]
+
+
+@pytest.mark.parametrize(
+    "picture",
+    [
+        '<img src="i.png"/>',
+        '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
+        '<span><img src="i.png"/></span>',
+    ],
+)
+def test_a_picture_beside_a_box_keeps_it_in_the_paragraph(picture):
+    # QA's R17 on #858: Previewer and main keep both inline, the picture at
+    # its own size.
+    css = {**_css(), "w": {**LV, "width": "80%"}}
+    shape = _shape(f'<p class="p">{picture}<code class="w">x = 1</code></p>', css)
+    assert len(shape) == 1 and shape[0][0] is None, shape
+    assert shape[0][1].endswith("x = 1")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<code class="w">x = 1</code> <em>words after</em>',
+        '<em>words before</em> <code class="w">x = 1</code>',
+    ],
+)
+def test_words_inside_an_element_beside_it_keep_it_in_the_words(body):
+    # QA's surviving mutants fol_text_off and pre_text_off on #858.
+    assert len(_shape(f"<p>{body}</p>", _css(w="80%"))) == 1
+
+
+def test_a_box_in_a_drop_cap_paragraph_holding_a_block_drops_nothing():
+    # QA's surviving mutant leaf_any_holder: such a paragraph isn't split
+    # round its boxes (#851), so none of its pieces takes the initial.
+    body = f'<p class="dc">Lead <div class="p">block</div>{_lines(n=1)}</p>'
+    assert _drops(body) == [("Lead", None), ("block", None), ("x = 1", None)]
+
+
+def test_a_span_initial_before_boxes_drops_on_each_piece():
+    # QA's R14 on #858: Previewer writes the "O" as an entry of its own and
+    # puts $125/$126 on it and on both boxes.
+    from tests.unit.test_drop_caps import _resolver as with_first
+
+    css = {**_css(), "cap": {"float": "left", "font-size": "3em"}}
+    body = f'<p class="p"><span class="cap">O</span>{_lines()}</p>'
+    root = etree.fromstring(
+        f'<html xmlns="{XHTML}"><body>{body}</body></html>'.encode()
+    )
+    out = []
+    for b in _conv.extract_blocks_from_html(
+        root, style_resolver=with_first(css), base_href="c.xhtml"
+    ):
+        inner = (b.get("blocks") or [b])[0]
+        out.append((inner["text"], (inner.get("block_style") or {}).get("drop_cap")))
+    assert out == [("O", 1), ("x = 1", 1), ("x = 2", 1)]
+
+
+def test_a_lone_initial_of_a_split_paragraph_is_written_dropped(tmp_path):
+    # R14's "O": the generator writes no drop cap for a paragraph of only its
+    # initial (#240), except for a piece of a split paragraph.
+    from tests.unit.test_drop_caps import FILLER, _book, _drop, _found
+    from tests.unit.test_drop_caps import _resolver as with_first
+
+    css = {**_css(), "cap": {"float": "left", "font-size": "3em"}}
+    body = FILLER + f'<p class="p"><span class="cap">O</span>{_lines()}</p>'
+    found = _found(_book(tmp_path, body, with_first(css)))
+    assert _drop(found["O"][0]) == (3, 1)
+
+
+def test_a_div_opening_on_a_floated_span_drops_no_initial():
+    # Only a <p> takes an initial (#240), split round its boxes or not.
+    from tests.unit.test_drop_caps import _resolver as with_first
+
+    css = {**_css(), "cap": {"float": "left", "font-size": "3em"}}
+    body = f'<div><span class="cap">O</span>nce a {_lines(n=1)}</div>'
+    root = etree.fromstring(
+        f'<html xmlns="{XHTML}"><body>{body}</body></html>'.encode()
+    )
+    blocks = _conv.extract_blocks_from_html(
+        root, style_resolver=with_first(css), base_href="c.xhtml"
+    )
+    assert [(b.get("blocks") or [b])[0]["text"] for b in blocks] == ["Once a", "x = 1"]
+    assert not any(
+        ((b.get("blocks") or [b])[0].get("block_style") or {}).get("drop_cap")
+        for b in blocks
+    )

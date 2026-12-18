@@ -6271,16 +6271,29 @@ def _has_words_beside(box, style_resolver):
             local == "br" or _line_share(local, css) >= 50 or display in _BLOCK_DISPLAYS
         )
 
+    def content(e):
+        # Its words, or a picture's stand-in: a picture beside a box keeps
+        # it inline, as Previewer does (QA's R17 on #858).
+        if not isinstance(e.tag, str):
+            return ()
+        if any(
+            _local_tag(d.tag) in ("img", "svg")
+            for d in e.iter()
+            if isinstance(d.tag, str)
+        ):
+            return ("picture",)
+        return e.itertext()
+
     words = [box.tail or ""]
     for s in box.itersiblings():
         if edge(s):
             break
-        words.extend([*(s.itertext() if isinstance(s.tag, str) else ()), s.tail or ""])
+        words.extend([*content(s), s.tail or ""])
     for s in box.itersiblings(preceding=True):
         words.append(s.tail or "")
         if edge(s):
             break
-        words.extend(s.itertext() if isinstance(s.tag, str) else ())
+        words.extend(content(s))
     else:
         words.append(box.getparent().text or "")
     return bool("".join(words).strip())
@@ -6372,7 +6385,10 @@ def _rename_by_display(body, style_resolver, block_tags, renamed):
             for c in holder:
                 if c is div:
                     break
-                lead.extend([*c.itertext(), c.tail or ""])
+                # A comment has no itertext (QA's R11, M01-M03 on #858).
+                lead.extend(
+                    [*(c.itertext() if isinstance(c.tag, str) else ()), c.tail or ""]
+                )
             split.append([holder, bool("".join(lead).strip())])
     return inline_spans, split
 
@@ -6386,14 +6402,34 @@ def _leaf_initial(elem, css, piece, split_paragraphs, style_resolver):
     if _local_tag(elem.tag) == "p":
         return _initial(elem, css, text, spans, style_resolver)
     holder = elem.getparent()
-    if (
-        # A box renamed to a <div>, as no picture's is (#851).
-        str((css or {}).get("display") or "").strip().lower() == "inline-block"
-        and holder is not None
-        and any(h is holder for h, *_rest in split_paragraphs)
-    ):
-        return _initial(holder, style_resolver(holder), text, spans, style_resolver)
-    return spans, None
+    # A box renamed to a <div>, as no picture's is (#851).
+    if str((css or {}).get("display") or "").strip().lower() != "inline-block":
+        return spans, None
+    entry = next((e for e in split_paragraphs if e[0] is holder), None)
+    if entry is None:
+        return spans, None
+    return _piece_initial(entry, holder, None, text, spans, style_resolver)
+
+
+def _piece_initial(entry, holder, css, text, spans, style_resolver):
+    """`(spans, drop)` for a piece of a split paragraph, words or a box.
+    The first piece takes the <p>'s initial (#240) and records its size in
+    `entry`; each later one drops its own first letter at that size, as
+    Previewer writes `$125`/`$126` on every piece (P851d D1-D6; QA's K06,
+    K07, R14 on #858). `css` is the <p>'s, else read here."""
+    if _local_tag(holder.tag) != "p":
+        return spans, None
+    if len(entry) == 2:
+        if css is None:
+            css = style_resolver(holder)
+        spans, drop = _initial(holder, css, text, spans, style_resolver)
+        size = next((run_font_size(f) for s, _n, f in spans if s == 0), None)
+        entry.append((drop, size) if drop and size else None)
+        return spans, drop
+    if not entry[2]:
+        return spans, None
+    drop, size = entry[2]
+    return _with_initial(spans, drop, frozenset({make_size_flag(size)})), drop
 
 
 def _split_paragraph_piece(split_paragraphs, elem, css, piece, style_resolver):
@@ -6416,16 +6452,12 @@ def _split_paragraph_piece(split_paragraphs, elem, css, piece, style_resolver):
     if entry is None or css is None:
         return container_style, spans
     style = _with_bidi(compute_block_style(css), elem, style_resolver)
-    drop = None
-    if len(entry) == 2 and _local_tag(elem.tag) == "p":
-        spans, drop = _initial(elem, css, text, spans, style_resolver)
-        size = next((run_font_size(f) for s, _n, f in spans if s == 0), None)
-        entry.append((drop, size) if drop and size else None)
-    elif len(entry) > 2 and entry[2]:
-        drop, size = entry[2]
-        spans = _with_initial(spans, drop, frozenset({make_size_flag(size)}))
+    spans, drop = _piece_initial(entry, elem, css, text, spans, style_resolver)
     if drop:
+        # Even the initial alone, as Previewer drops a floated span's "O"
+        # before code lines (QA's R14 on #858).
         style["drop_cap"] = drop
+        style["drop_cap_alone"] = True
     if not entry[1]:
         style["indent"] = None
     else:

@@ -28,6 +28,7 @@ CSS = (
     " .narrow { display: inline-block; width: 40% }"
     " .half { display: inline-block; width: 50%; background-color: #e0e0e0 }"
     " .dc::first-letter { float: left; font-size: 3em }"
+    " .cap { float: left; font-size: 3em }"
 )
 BODY = (
     "<h1>Chapter</h1><p>V00 A paragraph.</p>"
@@ -35,6 +36,9 @@ BODY = (
     '<p><span class="narrow">N1 one</span> <span class="narrow">N2 two</span></p>'
     '<p>H1a before <span class="half">H1 wide</span> H1b after</p>'
     '<p class="dc"><code class="code">D1 first</code><code class="code">D2 next</code></p>'
+    '<p><!-- c --><code class="code">C1 after a comment</code></p>'
+    '<p><span class="cap">O</span><code class="code">nce S1</code>'
+    '<code class="code">S2 next</code></p>'
     "<p>V99 A paragraph.</p>"
 )
 
@@ -94,5 +98,18 @@ def test_a_half_width_box_between_words_stays_in_them(entries):
 @pytest.mark.parametrize("line", ["D1 first", "D2 next"])
 def test_boxes_in_a_drop_cap_paragraph_drop_their_initial(entries, line):
     # QA's K06 on #858: main and Previewer keep the paragraph's drop cap.
+    own = next(own for text, own, _p in entries if text == line)
+    assert int(own.get("$125")) == 3, own
+
+
+def test_a_comment_before_a_box_keeps_the_file(entries):
+    # QA's R11 on #858: calibre left the whole file out of the book.
+    texts = [t for t, _o, _p in entries]
+    assert "V00 A paragraph." in texts and "C1 after a comment" in texts
+
+
+@pytest.mark.parametrize("line", ["O", "nce S1", "S2 next"])
+def test_a_span_initial_before_boxes_drops_on_each_piece(entries, line):
+    # QA's R14 on #858: Previewer writes $125=3 on the "O" and on each box.
     own = next(own for text, own, _p in entries if text == line)
     assert int(own.get("$125")) == 3, own

@@ -8014,7 +8014,10 @@ class NativeKFXGenerator:
             # to 5 drop 4, 6 5, 8 6, 10 7. Below 1.5 it makes none.
             n = (chunk.get("block_style") or {}).get("drop_cap")
             text = chunk.get("text") or ""
-            if not n or not text[n:].strip():
+            # A split paragraph's piece drops even a lone initial (#858 R14).
+            if not n or not (
+                text[n:].strip() or chunk["block_style"].get("drop_cap_alone")
+            ):
                 return None
             px = None
             for s, length, flags in chunk.get("spans") or []:
