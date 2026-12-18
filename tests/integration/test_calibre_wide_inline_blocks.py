@@ -95,11 +95,11 @@ def test_a_half_width_box_between_words_stays_in_them(entries):
     assert any(text == "H1a before H1 wide H1b after" for text, _o, _p in entries)
 
 
-@pytest.mark.parametrize("line", ["D1 first", "D2 next"])
-def test_boxes_in_a_drop_cap_paragraph_drop_their_initial(entries, line):
-    # QA's K06 on #858: main and Previewer keep the paragraph's drop cap.
-    own = next(own for text, own, _p in entries if text == line)
-    assert int(own.get("$125")) == 3, own
+def test_the_initial_inside_the_first_box_drops_there_only(entries):
+    # QA's K06 on #858, and E859 E01: the second box has no large letter.
+    styles = {text: own for text, own, _p in entries}
+    assert int(styles["D1 first"].get("$125")) == 3
+    assert "$125" not in styles["D2 next"]
 
 
 def test_a_comment_before_a_box_keeps_the_file(entries):
@@ -113,3 +113,9 @@ def test_a_span_initial_before_boxes_drops_on_each_piece(entries, line):
     # QA's R14 on #858: Previewer writes $125=3 on the "O" and on each box.
     own = next(own for text, own, _p in entries if text == line)
     assert int(own.get("$125")) == 3, own
+
+
+def test_the_lone_initial_is_at_the_text_size(entries):
+    # Seen on the Paperwhite (#858, D3): 3 lines at 3em, not 3 lines of text.
+    own = next(own for text, own, _p in entries if text == "O")
+    assert float(own["$16"]["$307"] if "$16" in own else 1) == 1

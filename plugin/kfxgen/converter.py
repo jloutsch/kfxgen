@@ -2261,6 +2261,28 @@ def _leading_float(node, style_resolver):
     return None, False
 
 
+def _inline_layer(elem, css):
+    """What an inline element writes as one run over its whole text, with the
+    runs inside layered on it: its direction (`_inline_bidi`) and its CSS
+    border with the padding inside it (#859), as Kindle Previewer 4.0.6
+    writes them (probes B859, E859). Not a floated one's: Previewer writes it
+    as a container of its own (G15), or as a drop cap with no border (E07).
+    Nor a block's, which is its own box (G03)."""
+    keys = _inline_bidi(elem, css)
+    css = css or {}
+    if (
+        # calibre gives None when no rule sets it: a block tag's always does.
+        str(css.get("display") or "inline").strip().lower()
+        in ("inline", "inline-block")
+        and str(css.get("float") or "none").strip().lower() == "none"
+    ):
+        border = _css_border(css)
+        if border:
+            keys["border"] = tuple(sorted(border.items()))
+            keys["padding"] = tuple(sorted((_box_padding(css) or {}).items()))
+    return keys
+
+
 def _initial(elem, css, text, spans, style_resolver):
     """A paragraph's initial (#240), from its resolved `css`: its spans with
     the `::first-letter` CSS on the letter, and how many characters a drop
@@ -2958,10 +2980,10 @@ def _walk_inline(
     if local in _MONO_TAGS and "font-family" not in (own_css or {}):
         cur.add(make_mono_flag(("monospace",)))
     if not is_root:
-        keys = _inline_bidi(elem, own_css)
+        keys = _inline_layer(elem, own_css)
         if keys.keys() - {"lang"}:
-            # Its own direction: a run over its whole text, its language in
-            # it (#710's P02).
+            # Its own direction or border: a run over its whole text, its
+            # language in it (#710's P02, #859's G08).
             depth = 1 + sum(
                 1 for f in cur if isinstance(f, tuple) and f[0] == BIDI_FLAG
             )
@@ -6395,9 +6417,10 @@ def _rename_by_display(body, style_resolver, block_tags, renamed):
 
 def _leaf_initial(elem, css, piece, split_paragraphs, style_resolver):
     """`_initial` for a <p>; for a line-wide box split from one, the <p>'s:
-    the box drops its own first letter, as each piece of words does (#851),
-    since Previewer writes the paragraph's `$125`/`$126` on each box (QA's
-    K06, K07 on #858). `piece` is (text, spans)."""
+    after words or a lone initial the box drops its own first letter, as each
+    piece of words does (#851), since Previewer writes the paragraph's
+    `$125`/`$126` on each box (QA's K07, R14 on #858). `piece` is
+    (text, spans)."""
     text, spans = piece
     if _local_tag(elem.tag) == "p":
         return _initial(elem, css, text, spans, style_resolver)
@@ -6408,15 +6431,21 @@ def _leaf_initial(elem, css, piece, split_paragraphs, style_resolver):
     entry = next((e for e in split_paragraphs if e[0] is holder), None)
     if entry is None:
         return spans, None
-    return _piece_initial(entry, holder, None, text, spans, style_resolver)
+    first = len(entry) == 2
+    spans, drop = _piece_initial(entry, holder, None, text, spans, style_resolver)
+    if first:
+        # The paragraph's first letter is in this box: Previewer drops none
+        # after it (E859 E01-E04; #858's D1 on the Paperwhite).
+        entry[2:] = [None]
+    return spans, drop
 
 
 def _piece_initial(entry, holder, css, text, spans, style_resolver):
     """`(spans, drop)` for a piece of a split paragraph, words or a box.
     The first piece takes the <p>'s initial (#240) and records its size in
     `entry`; each later one drops its own first letter at that size, as
-    Previewer writes `$125`/`$126` on every piece (P851d D1-D6; QA's K06,
-    K07, R14 on #858). `css` is the <p>'s, else read here."""
+    Previewer writes `$125`/`$126` on every piece (P851d D1-D6; QA's K07,
+    R14 on #858). `css` is the <p>'s, else read here."""
     if _local_tag(holder.tag) != "p":
         return spans, None
     if len(entry) == 2:

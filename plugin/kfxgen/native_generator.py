@@ -100,6 +100,31 @@ _BIDI_SYMBOLS = {
     "plaintext": "$679",
     "normal": "$350",
 }
+#: An inline element's run over its whole text: its direction (#710), and its
+#: border and the padding inside it (#859), each a key with no one symbol.
+_LAYER_KEYS = (*_BIDI_KEYS, ("border", "border"), ("padding", "padding"))
+
+
+def _apply_layer(value, keys):
+    """Write an inline element's own `_LAYER_KEYS` into its run's $157."""
+    for sym, v in keys:
+        if sym == "border":
+            _apply_border(value, dict(v), is_table=False)
+        elif sym == "padding":
+            # In the run's own ems, or a %, as Kindle Previewer 4.0.6 writes
+            # it (B10, G02, G11), unlike a box's line heights and shares.
+            for side, n in v:
+                unit = "$314" if isinstance(n, tuple) else "$308"
+                n = n[1] if isinstance(n, tuple) else n
+                if n:
+                    value[IS(_RUN_PADDING_KEYS[side])] = IonStruct(
+                        IS("$307"), IonDecimal(f"{n:.6g}"), IS("$306"), IS(unit)
+                    )
+        else:
+            value[IS(sym)] = v if sym == "$10" else IS(_BIDI_SYMBOLS[v])
+
+
+_RUN_PADDING_KEYS = {"top": "$52", "left": "$53", "bottom": "$54", "right": "$55"}
 
 
 def _symbols_used(fragments):
@@ -7541,10 +7566,7 @@ class NativeKFXGenerator:
                 _rotate_margins(frag.value)
             elif rotation:
                 _drop_default_left(frag.value)
-            for sym, value in bidi:
-                frag.value[IS(sym)] = (
-                    value if sym == "$10" else IS(_BIDI_SYMBOLS[value])
-                )
+            _apply_layer(frag.value, bidi)
             self.fragments.append(frag)
             if kind == "_em" and name not in extra_style_names:
                 extra_style_names.append(name)
@@ -8003,7 +8025,11 @@ class NativeKFXGenerator:
             if fs != 1.0 and not chunk.get("own_size"):
                 return fs
             counts = +_chars_by_px(chunk)
-            if len(counts) == 1:
+            # Not a lone drop cap's, which is sized to its lines: its
+            # paragraph's size, as Previewer writes it (#858's D3).
+            if len(counts) == 1 and not (chunk.get("block_style") or {}).get(
+                "drop_cap_alone"
+            ):
                 return _rem(next(iter(counts)))
             return _rem((chunk.get("block_style") or {}).get("font_size"))
 
@@ -8858,7 +8884,7 @@ class NativeKFXGenerator:
                     }
                     bidi = tuple(
                         (sym, bidi_keys[name])
-                        for name, sym in _BIDI_KEYS
+                        for name, sym in _LAYER_KEYS
                         if bidi_keys.get(name)
                     )
                     if not flags and not bidi:

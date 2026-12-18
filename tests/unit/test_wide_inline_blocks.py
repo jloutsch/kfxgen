@@ -244,9 +244,35 @@ def _drops(body, holder_css=None):
     return out
 
 
-def test_boxes_alone_in_a_drop_cap_paragraph_drop_their_initial():
-    # QA's K06 on #858: Previewer writes the paragraph's $125/$126 on each.
-    assert _drops(f'<p class="dc">{_lines()}</p>') == [("x = 1", 1), ("x = 2", 1)]
+def test_an_initial_inside_the_first_box_drops_there_only():
+    # E859 E01, E02: the paragraph's first letter is the first box's, and
+    # Previewer drops none after it. Device-seen on #858 (D1).
+    assert _drops(f'<p class="dc">{_lines(n=3)} b</p>') == [
+        ("x = 1", 1),
+        ("x = 2", None),
+        ("x = 3", None),
+        ("b", None),
+    ]
+
+
+def test_a_span_initial_inside_the_first_box_drops_there_only():
+    # E859 E03, E04.
+    from tests.unit.test_drop_caps import _resolver as with_first
+
+    css = {**_css(), "cap": {"float": "left", "font-size": "3em"}}
+    box = '<code class="lv"><span class="cap">O</span>nce</code>'
+    root = etree.fromstring(
+        f'<html xmlns="{XHTML}"><body><p class="p">{box}{_lines(n=1)} b</p>'
+        "</body></html>".encode()
+    )
+    out = []
+    for b in _conv.extract_blocks_from_html(
+        root, style_resolver=with_first(css), base_href="c.xhtml"
+    ):
+        inner = (b.get("blocks") or [b])[0]
+        drop = (inner.get("block_style") or {}).get("drop_cap")
+        out.append((inner["text"].strip(), drop))
+    assert out == [("Once", 1), ("x = 1", None), ("b", None)]
 
 
 def test_a_box_among_words_drops_its_initial_as_they_do():
@@ -378,6 +404,9 @@ def test_a_lone_initial_of_a_split_paragraph_is_written_dropped(tmp_path):
     body = FILLER + f'<p class="p"><span class="cap">O</span>{_lines()}</p>'
     found = _found(_book(tmp_path, body, with_first(css)))
     assert _drop(found["O"][0]) == (3, 1)
+    # At the paragraph's size, as Previewer writes it: its three lines are
+    # the text's, not the 3em initial's (device-seen on #858, D3).
+    assert float(found["O"][0]["$16"]["$307"] if "$16" in found["O"][0] else 1) == 1
 
 
 def test_a_div_opening_on_a_floated_span_drops_no_initial():
