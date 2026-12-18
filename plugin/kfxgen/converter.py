@@ -6234,13 +6234,30 @@ def _inline_blocks_as_spans(body, style_resolver, block_tags):
 _SPLIT_FOR_PICTURE_TAGS = frozenset({"p", "div", "blockquote"})
 
 
+def _fills_its_line(local, css):
+    """Whether an inline element is set `inline-block` at half the line's
+    width or more, so no two share a line: Kindle Previewer 4.0.6 writes
+    each as a block of its own, Linux Voice's code lines (`code.code
+    { display: inline-block; width: 96% }`) among them (P855 C01-C05,
+    #855). Narrower ones side by side are #785; a px or em width Previewer
+    writes as a block or words by the line (P855 C07-C08) is left inline."""
+    css = css or {}
+    if str(css.get("display") or "").strip().lower() != "inline-block":
+        return False
+    if not _draws_as_block(local, {"display": "block"}):
+        return False
+    width = parse_css_length(str(css.get("width") or ""))
+    return bool(width) and width[1] == "$314" and float(width[0]) >= 50
+
+
 def _picture_spans_as_blocks(body, style_resolver):
     """Rename each <span> (or other inline element) that its CSS draws as a
     block, that holds a picture, and that is a child of a <p>, <div> or
     <blockquote>, to a <div>, so the walk splits the paragraph round it.
     Kindle Previewer 4.0.6 writes it as a block of its own, placed by its
     text-align: pg33283 centres 649 equations so (P851 B01-B16, #851).
-    One of words alone keeps #233's line break.
+    One of words alone keeps #233's line break, unless `_fills_its_line`:
+    Linux Voice's code lines, each a block in Previewer's book (#855).
 
     Returns `(element, tag)` pairs to put back, as `_inline_blocks_as_spans`."""
     if style_resolver is None:
@@ -6251,7 +6268,8 @@ def _picture_spans_as_blocks(body, style_resolver):
             continue
         local = _local_tag(elem.tag)
         css = style_resolver(elem)
-        if local == "img" or not _draws_as_block(local, css):
+        wide = _fills_its_line(local, css)
+        if local == "img" or not (wide or _draws_as_block(local, css)):
             continue
         if local == "a" and elem.get("href") is not None:
             # A link: renamed, it was lost (QA's C21 on #853).
@@ -6260,7 +6278,7 @@ def _picture_spans_as_blocks(body, style_resolver):
             # Floated, it stays in the paragraph, as Previewer keeps
             # pg65580's `span.centerpic { float: left; width: 100% }`.
             continue
-        if not any(
+        if not wide and not any(
             isinstance(d.tag, str) and _local_tag(d.tag) == "img"
             for d in elem.iterdescendants()
         ):
@@ -6276,8 +6294,9 @@ def _picture_spans_as_blocks(body, style_resolver):
 
 
 def _rename_by_display(body, style_resolver, block_tags, renamed):
-    """Rename blocks drawn inline to spans (#780), then block pictures in a
-    paragraph's words to <div>s (#851); add both to `renamed` to put back.
+    """Rename blocks drawn inline to spans (#780), then block pictures and
+    line-wide inline-blocks in a paragraph's words to <div>s (#851, #855);
+    add both to `renamed` to put back.
     Returns the inline spans and the split paragraphs: `[paragraph, words
     before its first picture not yet flushed]` pairs, for those holding no block but its pictures. The
     elements, not their `id()` (#712)."""

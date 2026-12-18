@@ -1,0 +1,82 @@
+"""Code lines set `inline-block` at 96% width, through calibre (#855).
+
+Linux Voice's listings: each line a `<code class="code">` in one
+paragraph, `display: inline-block; width: 96%` with a light fill. Kindle
+Previewer 4.0.6 (probe P855 C01, decoded) writes each line as a filled
+`$270` box holding the line; kfxgen ran them into one paragraph. This
+checks calibre's computed `display` and `width` reach the plugin. Unit
+tests: tests/unit/test_wide_inline_blocks.py.
+
+It needs calibre installed, so it is `slow` and skips when `ebook-convert`
+is not found.
+"""
+
+import pytest
+
+from tests._kfx_introspect import by_type, load_fragments, val
+from tests.integration.test_calibre_table_rows import (
+    _ebook_convert,
+    calibre,  # noqa: F401  (fixture)
+)
+from tests.integration.test_calibre_vertical_writing import _write
+
+pytestmark = [pytest.mark.slow, pytest.mark.integration]
+
+CSS = (
+    ".code { background-color: rgb(220, 220, 255); display: inline-block;"
+    " width: 96%; padding-left: 5px; padding-right: 5px; white-space: pre-wrap }"
+    " .narrow { display: inline-block; width: 40% }"
+)
+BODY = (
+    "<h1>Chapter</h1><p>V00 A paragraph.</p>"
+    '<p><code class="code">L1 import x</code> <code class="code">L2 x.run()</code></p>'
+    '<p><span class="narrow">N1 one</span> <span class="narrow">N2 two</span></p>'
+    "<p>V99 A paragraph.</p>"
+)
+
+
+@pytest.fixture(scope="module")
+def entries(calibre):  # noqa: F811
+    """[(text or None, own style, parent's style)] in storyline order."""
+    tmp, _env, _version = calibre
+    epub, kfx = tmp / "p855.epub", tmp / "p855.kfx"
+    _write(epub, False, CSS, CSS, lang="en", ch1=BODY)
+    _ebook_convert(calibre, epub, kfx, True)
+    frags = load_fragments(kfx)
+    styles = {str(f.fid): val(f) for f in by_type(frags, "$157")}
+    content = {
+        str(val(f)["name"]): list(val(f)["$146"]) for f in by_type(frags, "$145")
+    }
+    out = []
+
+    def style(e):
+        own = styles.get(str(e.get("$157")), {}) if e is not None else {}
+        return {str(k): v for k, v in own.items() if str(k) != "$173"}
+
+    def walk(items, parent):
+        for e in items:
+            if not hasattr(e, "get"):
+                continue
+            ref = e.get("$145")
+            text = None
+            if ref is not None:
+                text = str(content[str(ref["name"])][int(ref["$403"])])
+            out.append((text, style(e), style(parent)))
+            walk(e.get("$146") or [], e)
+
+    for st in by_type(frags, "$259"):
+        walk(val(st)["$146"], None)
+    return out
+
+
+@pytest.mark.parametrize("line", ["L1 import x", "L2 x.run()"])
+def test_each_code_line_is_its_own_filled_box(entries, line):
+    found = [(own, parent) for text, own, parent in entries if text == line]
+    assert len(found) == 1, [t for t, _o, _p in entries]
+    _own, box = found[0]
+    assert int(box.get("$70")) == 0xFFDCDCFF
+
+
+def test_narrow_ones_stay_in_one_paragraph(entries):
+    # #785, parked: Previewer writes these as a table row.
+    assert any(text == "N1 one N2 two" for text, _o, _p in entries)
