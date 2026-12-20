@@ -36,7 +36,7 @@ hypothesis==6.155.7
 # installs this exact line — see .github/workflows/test.yml.
 black==26.10.1
 ruff==0.15.1
-pre-commit==4.6.0
+pre-commit==4.7.0
 
 # Documentation
 sphinx==9.1.0
