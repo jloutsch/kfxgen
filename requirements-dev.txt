@@ -43,7 +43,7 @@ sphinx==9.1.0
 sphinx-rtd-theme==3.1.0
 
 # HarfBuzz (text shaping - will be critical for Phase 2)
-uharfbuzz==0.55.0
+uharfbuzz==0.57.0
 
 # Needed to IMPORT jhowell's kfxlib in the tier-2 differential decode
 # (tests/integration/test_kfxlib_diff.py). kfxgen itself uses neither.
