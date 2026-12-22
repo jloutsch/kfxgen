@@ -6420,6 +6420,13 @@ def _rename_by_display(body, style_resolver, block_tags, renamed):
     return inline_spans, split
 
 
+def _has_content(elem):
+    return bool("".join(elem.itertext()).strip()) or any(
+        isinstance(d.tag, str) and _local_tag(d.tag) in ("img", "svg")
+        for d in elem.iter()
+    )
+
+
 def _initial_into_box(holder, box, style_resolver, renamed):
     """Move a <p>'s lone floated initial (`<span class="dropcap">O</span>`)
     into the line-wide box after it, so it is that box's initial. Previewer
@@ -6428,9 +6435,10 @@ def _initial_into_box(holder, box, style_resolver, renamed):
     Adds the move's undo to `renamed`."""
     if _local_tag(holder.tag) != "p" or (holder.text or "").strip():
         return
-    # Comments and processing instructions aren't between them (as R11).
+    # Comments, processing instructions and empty elements (an anchor) aren't
+    # between them (as R11; QA's review of 8d91116). An empty one stays put.
     before = list(itertools.takewhile(lambda c: c is not box, holder))
-    caps = [c for c in before if isinstance(c.tag, str)]
+    caps = [c for c in before if isinstance(c.tag, str) and _has_content(c)]
     if (
         len(caps) != 1
         or any((c.tail or "").strip() for c in before)

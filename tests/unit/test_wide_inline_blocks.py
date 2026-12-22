@@ -474,6 +474,13 @@ _BOX = '<code class="lv">nce</code>'
         # A comment or processing instruction isn't between them (as R11).
         (f'<p class="p">{_CAP}<!-- c -->{_BOX}</p>', "Once"),
         (f'<p class="p">{_CAP}\n<!-- c -->\n{_BOX}</p>', "O nce"),
+        (f'<p class="p">{_CAP}<!-- c -->\n{_BOX}</p>', "O nce"),
+        # One space, not the whitespace as written: a pre-wrap box keeps it.
+        (f'<p class="p">{_CAP}\n  <code class="pw">nce</code></p>', "O nce"),
+        # An empty anchor isn't the initial, and stays where it is (QA's
+        # review of 8d91116).
+        (f'<p class="p"><a id="a"></a>{_CAP}{_BOX}</p>', "Once"),
+        (f'<p class="p">{_CAP}<a id="a"></a>{_BOX}</p>', "Once"),
         (f'<p class="p"><!-- c -->{_CAP}<?pi x?>{_BOX}</p>', "Once"),
         # Whitespace before the initial isn't between them.
         (f'<p class="p">\n <!-- c -->\n{_CAP}{_BOX}</p>', "Once"),
@@ -483,6 +490,8 @@ _BOX = '<code class="lv">nce</code>'
         # than one element; not floated left; not a <p>; a picture.
         (f'<p class="p">a {_CAP}{_BOX}</p>', None),
         (f'<p class="p">{_CAP}n<code class="lv">ce</code></p>', None),
+        (f'<p class="p">{_CAP}<!-- c -->n<code class="lv">ce</code></p>', None),
+        (f'<p class="p"><img src="i.png"/>{_CAP}{_BOX}</p>', None),
         (f'<p class="p">{_CAP}<b>n</b><code class="lv">ce</code></p>', None),
         (f'<p class="p"><span>O</span>{_BOX}</p>', None),
         (f'<p class="p"><span class="right">O</span>{_BOX}</p>', None),
@@ -496,6 +505,7 @@ def test_the_page_is_put_back(body, moved):
 
     css = {**_css(), "cap": {"float": "left", "font-size": "3em"}}
     css["right"] = {"float": "right", "font-size": "3em"}
+    css["pw"] = {**css["lv"], "white-space": "pre-wrap"}
     css["pic"] = {"display": "block"}
     root = etree.fromstring(
         f'<html xmlns="{XHTML}"><body>{body}</body></html>'.encode()
@@ -513,6 +523,8 @@ def test_the_page_is_put_back(body, moved):
     if moved:
         first = next(b for t, b in found if t == moved)
         assert (first.get("block_style") or {}).get("drop_cap") == 1
+        # Words in the box are written as they are, the space included.
+        assert first["text"].strip() == moved, first["text"]
     else:
         # The box keeps its own words: none lost or joined.
         box = root.find(f".//{{{XHTML}}}code")
