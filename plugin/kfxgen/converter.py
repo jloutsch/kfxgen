@@ -6426,27 +6426,30 @@ def _initial_into_box(holder, box, style_resolver, renamed):
     writes it as an entry of its own, which the Paperwhite draws apart from
     its word (#858's D3, user-seen 2026-12-22); the user chose D1's look.
     Adds the move's undo to `renamed`."""
-    cap = holder[0] if len(holder) else None
+    if _local_tag(holder.tag) != "p" or (holder.text or "").strip():
+        return
+    # Comments and processing instructions aren't between them (as R11).
+    before = list(itertools.takewhile(lambda c: c is not box, holder))
+    caps = [c for c in before if isinstance(c.tag, str)]
     if (
-        _local_tag(holder.tag) != "p"
-        or cap is None
-        or holder.index(box) != 1
-        or (holder.text or "").strip()
-        or (cap.tail or "").strip()
-        or not isinstance(cap.tag, str)
-        or not "".join(cap.itertext()).strip()
-        or not _is_float_left(style_resolver(cap))
+        len(caps) != 1
+        or any((c.tail or "").strip() for c in before)
+        or not "".join(caps[0].itertext()).strip()
+        or not _is_float_left(style_resolver(caps[0]))
         or str(style_resolver(box).get("display") or "").strip().lower()
         != "inline-block"
     ):
         return
-    tail, text = cap.tail, box.text
+    cap = caps[0]
+    # Whitespace between them stays one space, as main writes it.
+    space = " " if "".join(c.tail or "" for c in before[before.index(cap) :]) else ""
+    at, tail, text = holder.index(cap), cap.tail, box.text
     box.insert(0, cap)
-    cap.tail, box.text = text, None
+    cap.tail, box.text = space + (text or ""), None
 
     def undo():
-        box.text = cap.tail
-        holder.insert(0, cap)
+        box.text = text
+        holder.insert(at, cap)
         cap.tail = tail
 
     renamed.append((cap, undo))

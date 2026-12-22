@@ -456,25 +456,46 @@ def test_a_lone_span_initial_goes_into_the_first_box():
     assert out == [("Ox = 1", 1), ("x = 2", 1)]
 
 
+_CAP = '<span class="cap">O</span>'
+_BOX = '<code class="lv">nce</code>'
+
+
 @pytest.mark.parametrize(
-    "body",
+    "body, moved",
     [
-        '<p class="p"> <span class="cap">O</span> <code class="lv">nce</code> b</p>',
+        (f'<p class="p">{_CAP}{_BOX} b</p>', "Once"),
+        # Whitespace between them is one space, as main writes it (QA's review
+        # of 47dd777): "A long line" isn't "Along line".
+        (f'<p class="p"> {_CAP} {_BOX} b</p>', "O nce"),
+        (
+            '<p class="p"><span class="cap">A</span>\n<code class="lv">long</code></p>',
+            "A long",
+        ),
+        # A comment or processing instruction isn't between them (as R11).
+        (f'<p class="p">{_CAP}<!-- c -->{_BOX}</p>', "Once"),
+        (f'<p class="p">{_CAP}\n<!-- c -->\n{_BOX}</p>', "O nce"),
+        (f'<p class="p"><!-- c -->{_CAP}<?pi x?>{_BOX}</p>', "Once"),
+        # Whitespace before the initial isn't between them.
+        (f'<p class="p">\n <!-- c -->\n{_CAP}{_BOX}</p>', "Once"),
+        # A box opening on an element: the "O" goes before it.
+        (f'<p class="p">{_CAP}<code class="lv"><b>nce</b> x</code></p>', "Once x"),
         # Each case where the "O" stays: words before it, after it, or more
-        # than one element; not floated; not a <p>; a picture.
-        '<p class="p">a <span class="cap">O</span><code class="lv">nce</code></p>',
-        '<p class="p"><span class="cap">O</span>n<code class="lv">ce</code></p>',
-        '<p class="p"><span class="cap">O</span><b>n</b><code class="lv">ce</code></p>',
-        '<p class="p"><span>O</span><code class="lv">nce</code></p>',
-        '<div><span class="cap">O</span><code class="lv">nce</code></div>',
-        '<p class="p"><span class="cap"><img src="i.png"/></span><code class="lv">nce</code></p>',
-        '<p class="p"><span class="cap">O</span><span class="pic"><img src="i.png"/></span></p>',
+        # than one element; not floated left; not a <p>; a picture.
+        (f'<p class="p">a {_CAP}{_BOX}</p>', None),
+        (f'<p class="p">{_CAP}n<code class="lv">ce</code></p>', None),
+        (f'<p class="p">{_CAP}<b>n</b><code class="lv">ce</code></p>', None),
+        (f'<p class="p"><span>O</span>{_BOX}</p>', None),
+        (f'<p class="p"><span class="right">O</span>{_BOX}</p>', None),
+        (f"<div>{_CAP}{_BOX}</div>", None),
+        (f'<p class="p"><span class="cap"><img src="i.png"/></span>{_BOX}</p>', None),
+        (f'<p class="p">{_CAP}<span class="pic"><img src="i.png"/></span></p>', None),
     ],
 )
-def test_the_page_is_put_back(body):
+def test_the_page_is_put_back(body, moved):
     from tests.unit.test_drop_caps import _resolver as with_first
 
     css = {**_css(), "cap": {"float": "left", "font-size": "3em"}}
+    css["right"] = {"float": "right", "font-size": "3em"}
     css["pic"] = {"display": "block"}
     root = etree.fromstring(
         f'<html xmlns="{XHTML}"><body>{body}</body></html>'.encode()
@@ -484,13 +505,18 @@ def test_the_page_is_put_back(body):
         root, style_resolver=with_first(css), base_href="c.xhtml"
     )
     assert etree.tostring(root) == before
-    texts = [(b.get("blocks") or [b])[0]["text"].strip() for b in blocks]
-    moved = body.startswith('<p class="p"> ')
-    assert ("Once" in texts) == moved, texts
-    # Not moved, the box keeps its own words: none lost or joined.
-    box = root.find(f".//{{{XHTML}}}code")
-    if box is not None:
-        assert (box.text in texts) != moved, texts
+    found = [
+        ((b.get("blocks") or [b])[0]["text"].strip(), (b.get("blocks") or [b])[0])
+        for b in blocks
+    ]
+    texts = [t for t, _b in found]
+    if moved:
+        first = next(b for t, b in found if t == moved)
+        assert (first.get("block_style") or {}).get("drop_cap") == 1
+    else:
+        # The box keeps its own words: none lost or joined.
+        box = root.find(f".//{{{XHTML}}}code")
+        assert box is None or box.text in texts, texts
 
 
 def test_a_lone_initial_of_a_split_paragraph_is_written_dropped(tmp_path):
