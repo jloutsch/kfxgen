@@ -436,9 +436,10 @@ def test_a_box_in_a_drop_cap_paragraph_holding_a_block_drops_nothing():
     assert _drops(body) == [("Lead", None), ("block", None), ("x = 1", None)]
 
 
-def test_a_span_initial_before_boxes_drops_on_each_piece():
-    # QA's R14 on #858: Previewer writes the "O" as an entry of its own and
-    # puts $125/$126 on it and on both boxes.
+def test_a_lone_span_initial_goes_into_the_first_box():
+    # QA's R14 on #858: Previewer writes the "O" as an entry of its own, which
+    # the Paperwhite draws apart from its word (D3, user-seen 2026-12-22). The
+    # user chose D1's look: the "O" opens the first box, whose initial it is.
     from tests.unit.test_drop_caps import _resolver as with_first
 
     css = {**_css(), "cap": {"float": "left", "font-size": "3em"}}
@@ -452,17 +453,52 @@ def test_a_span_initial_before_boxes_drops_on_each_piece():
     ):
         inner = (b.get("blocks") or [b])[0]
         out.append((inner["text"], (inner.get("block_style") or {}).get("drop_cap")))
-    assert out == [("O", 1), ("x = 1", 1), ("x = 2", 1)]
+    assert out == [("Ox = 1", 1), ("x = 2", 1)]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<p class="p"> <span class="cap">O</span> <code class="lv">nce</code> b</p>',
+        # Each case where the "O" stays: words before it, after it, or more
+        # than one element; not floated; not a <p>; a picture.
+        '<p class="p">a <span class="cap">O</span><code class="lv">nce</code></p>',
+        '<p class="p"><span class="cap">O</span>n<code class="lv">ce</code></p>',
+        '<p class="p"><span class="cap">O</span><b>n</b><code class="lv">ce</code></p>',
+        '<p class="p"><span>O</span><code class="lv">nce</code></p>',
+        '<div><span class="cap">O</span><code class="lv">nce</code></div>',
+        '<p class="p"><span class="cap">O</span><span class="pic"><img src="i.png"/></span></p>',
+    ],
+)
+def test_the_page_is_put_back(body):
+    from tests.unit.test_drop_caps import _resolver as with_first
+
+    css = {**_css(), "cap": {"float": "left", "font-size": "3em"}}
+    css["pic"] = {"display": "block"}
+    root = etree.fromstring(
+        f'<html xmlns="{XHTML}"><body>{body}</body></html>'.encode()
+    )
+    before = etree.tostring(root)
+    blocks = _conv.extract_blocks_from_html(
+        root, style_resolver=with_first(css), base_href="c.xhtml"
+    )
+    assert etree.tostring(root) == before
+    texts = [(b.get("blocks") or [b])[0]["text"].strip() for b in blocks]
+    moved = body.startswith('<p class="p"> ')
+    assert ("Once" in texts) == moved, texts
 
 
 def test_a_lone_initial_of_a_split_paragraph_is_written_dropped(tmp_path):
-    # R14's "O": the generator writes no drop cap for a paragraph of only its
-    # initial (#240), except for a piece of a split paragraph.
+    # An "O" alone before a picture: the generator writes no drop cap for a
+    # paragraph of only its initial (#240), except for a piece of a split
+    # paragraph (QA's R14 on #858, before D3 moved a box's into it).
     from tests.unit.test_drop_caps import FILLER, _book, _drop, _found
     from tests.unit.test_drop_caps import _resolver as with_first
 
     css = {**_css(), "cap": {"float": "left", "font-size": "3em"}}
-    body = FILLER + f'<p class="p"><span class="cap">O</span>{_lines()}</p>'
+    css["pic"] = {"display": "block"}
+    pic = '<span class="pic"><img src="i.png"/></span>'
+    body = FILLER + f'<p class="p"><span class="cap">O</span>{pic}nce a</p>'
     found = _found(_book(tmp_path, body, with_first(css)))
     assert _drop(found["O"][0]) == (3, 1)
     # At the paragraph's size, as Previewer writes it: its three lines are

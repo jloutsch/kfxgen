@@ -6405,6 +6405,7 @@ def _rename_by_display(body, style_resolver, block_tags, renamed):
             continue
         others = (c for c in holder if not any(c is d for d, _t in picture_divs))
         if not any(isinstance(c.tag, str) and c.tag in block_tags for c in others):
+            _initial_into_box(holder, div, style_resolver, renamed)
             # Whether words come before the first picture: only those keep
             # the first-line indent.
             lead = [holder.text or ""]
@@ -6417,6 +6418,38 @@ def _rename_by_display(body, style_resolver, block_tags, renamed):
                 )
             split.append([holder, bool("".join(lead).strip())])
     return inline_spans, split
+
+
+def _initial_into_box(holder, box, style_resolver, renamed):
+    """Move a <p>'s lone floated initial (`<span class="dropcap">O</span>`)
+    into the line-wide box after it, so it is that box's initial. Previewer
+    writes it as an entry of its own, which the Paperwhite draws apart from
+    its word (#858's D3, user-seen 2026-12-22); the user chose D1's look.
+    Adds the move's undo to `renamed`."""
+    cap = holder[0] if len(holder) else None
+    if (
+        _local_tag(holder.tag) != "p"
+        or cap is None
+        or holder.index(box) != 1
+        or (holder.text or "").strip()
+        or (cap.tail or "").strip()
+        or not isinstance(cap.tag, str)
+        or not "".join(cap.itertext()).strip()
+        or not _is_float_left(style_resolver(cap))
+        or str(style_resolver(box).get("display") or "").strip().lower()
+        != "inline-block"
+    ):
+        return
+    tail, text = cap.tail, box.text
+    box.insert(0, cap)
+    cap.tail, box.text = text, None
+
+    def undo():
+        box.text = cap.tail
+        holder.insert(0, cap)
+        cap.tail = tail
+
+    renamed.append((cap, undo))
 
 
 def _opens_in_normal_space(holder, style_resolver):
@@ -6517,7 +6550,10 @@ def extract_blocks_from_html(element, *args, **kwargs):
         return _extract_blocks(element, *args, renamed=renamed, **kwargs)
     finally:
         for elem, tag in renamed:
-            elem.tag = tag
+            if callable(tag):
+                tag()
+            else:
+                elem.tag = tag
 
 
 def _extract_blocks(

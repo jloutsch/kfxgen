@@ -123,14 +123,10 @@ def test_a_comment_before_a_box_keeps_the_file(entries):
     assert "V00 A paragraph." in texts and "C1 after a comment" in texts
 
 
-@pytest.mark.parametrize("line", ["O", "nce S1", "S2 next"])
-def test_a_span_initial_before_boxes_drops_on_each_piece(entries, line):
-    # QA's R14 on #858: Previewer writes $125=3 on the "O" and on each box.
-    own = next(own for text, own, _p in entries if text == line)
-    assert int(own.get("$125")) == 3, own
-
-
-def test_the_lone_initial_is_at_the_text_size(entries):
-    # Seen on the Paperwhite (#858, D3): 3 lines at 3em, not 3 lines of text.
-    own = next(own for text, own, _p in entries if text == "O")
-    assert float(own["$16"]["$307"] if "$16" in own else 1) == 1
+def test_a_lone_span_initial_opens_the_first_box(entries):
+    # #858's D3 on the Paperwhite: Previewer's "O" entry is drawn apart from
+    # its word; the user chose D1's look. .code is pre-wrap, so S2 drops none.
+    styles = {text: own for text, own, _p in entries}
+    assert "O" not in styles
+    assert int(styles["Once S1"].get("$125")) == 3
+    assert "$125" not in styles["S2 next"]
