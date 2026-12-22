@@ -6431,7 +6431,11 @@ def _initial_into_box(holder, box, style_resolver, renamed):
     # Comments, processing instructions and empty elements (an anchor) aren't
     # between them (as R11; QA's review of 8d91116). An empty one stays put.
     before = list(itertools.takewhile(lambda c: c is not box, holder))
-    caps = [c for c in before if _has_content(c)]
+    caps = [
+        c
+        for c in before
+        if isinstance(c.tag, str) and (_local_tag(c.tag) == "br" or _has_content(c))
+    ]
     if (
         len(caps) != 1
         or any((c.tail or "").strip() for c in before)
@@ -6443,7 +6447,12 @@ def _initial_into_box(holder, box, style_resolver, renamed):
         return
     cap = caps[0]
     # Whitespace between them stays one space, as main writes it.
-    space = " " if "".join(c.tail or "" for c in before[before.index(cap) :]) else ""
+    # Whitespace in an empty element between them counts too (QA: main
+    # writes "O\u00a0nce" for `O</span><span>&#160;</span><code>nce`).
+    after = before[before.index(cap) :]
+    gap = [c.tail or "" for c in after]
+    gap += ["".join(c.itertext()) for c in after[1:] if isinstance(c.tag, str)]
+    space = " " if "".join(gap) else ""
     at, tail, text = holder.index(cap), cap.tail, box.text
     box.insert(0, cap)
     cap.tail, box.text = space + (text or ""), None

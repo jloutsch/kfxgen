@@ -47,11 +47,14 @@ BODY = (
     f'text-align: center">{_img("FL")}</span> after.</p>'
     "<p>V99 A paragraph.</p>"
 )
+# A comment before the span (QA's cm M01 on #858 at 1de6c17: the file
+# failed to parse, and its chapter was dropped), in a file of its own.
+CH2 = f"<h1>M01</h1><p><!-- c -->{_span('center', _img('M01'))}</p>"
 
 
 @pytest.fixture(scope="module")
 def book(calibre):  # noqa: F811
-    return _book(calibre, "p851", False, BODY)
+    return _book(calibre, "p851", False, BODY, middle=(CH2, CSS2))
 
 
 @pytest.mark.parametrize(
@@ -67,6 +70,11 @@ def test_a_block_span_picture_is_a_block_placed_by_the_span(book, alt, align):
 def test_words_beside_it_are_a_paragraph_aligned_as_the_span(book):
     _picture, holder = book["B06"]
     assert holder.get("$34") == "$320"
+
+
+def test_a_comment_before_it_keeps_the_file(book):
+    picture, _holder = book["M01"]
+    assert picture.get("$580") == "$320"
 
 
 def test_a_floated_span_stays_in_its_paragraph(book):

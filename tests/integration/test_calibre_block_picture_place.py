@@ -143,7 +143,7 @@ RTL = (
 )
 
 
-def _book(calibre, name, rtl, body):  # noqa: F811
+def _book(calibre, name, rtl, body, middle=None):  # noqa: F811
     """{alt: (the picture's style, the style of the entry holding it)}."""
     from tests._helpers import decodable_jpeg_of
 
@@ -156,6 +156,7 @@ def _book(calibre, name, rtl, body):  # noqa: F811
         CSS,
         lang="ar" if rtl else "en",
         ch1=body,
+        middle=middle,
         images=[("c.jpg", decodable_jpeg_of(300, 200))],
     )
     _ebook_convert(calibre, epub, kfx, True)

@@ -481,6 +481,9 @@ _BOX = '<code class="lv">nce</code>'
         # review of 8d91116).
         (f'<p class="p"><a id="a"></a>{_CAP}{_BOX}</p>', "Once"),
         (f'<p class="p">{_CAP}<a id="a"></a>{_BOX}</p>', "Once"),
+        # Whitespace held in an empty element between them counts (QA's
+        # review of 1de6c17): main writes "O\u00a0nce".
+        (f'<p class="p">{_CAP}<span>\u00a0</span>{_BOX}</p>', "O nce"),
         (f'<p class="p"><!-- c -->{_CAP}<?pi x?>{_BOX}</p>', "Once"),
         # Whitespace before the initial isn't between them.
         (f'<p class="p">\n <!-- c -->\n{_CAP}{_BOX}</p>', "Once"),
@@ -492,6 +495,8 @@ _BOX = '<code class="lv">nce</code>'
         (f'<p class="p">{_CAP}n<code class="lv">ce</code></p>', None),
         (f'<p class="p">{_CAP}<!-- c -->n<code class="lv">ce</code></p>', None),
         (f'<p class="p"><img src="i.png"/>{_CAP}{_BOX}</p>', None),
+        # A line break between them is the author's: it stays (QA's D33).
+        (f'<p class="p">{_CAP}<br/>{_BOX}</p>', None),
         (f'<p class="p">{_CAP}<b>n</b><code class="lv">ce</code></p>', None),
         (f'<p class="p"><span>O</span>{_BOX}</p>', None),
         (f'<p class="p"><span class="right">O</span>{_BOX}</p>', None),
