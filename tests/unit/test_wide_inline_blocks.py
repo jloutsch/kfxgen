@@ -467,6 +467,7 @@ def test_a_lone_span_initial_goes_into_the_first_box():
         '<p class="p"><span class="cap">O</span><b>n</b><code class="lv">ce</code></p>',
         '<p class="p"><span>O</span><code class="lv">nce</code></p>',
         '<div><span class="cap">O</span><code class="lv">nce</code></div>',
+        '<p class="p"><span class="cap"><img src="i.png"/></span><code class="lv">nce</code></p>',
         '<p class="p"><span class="cap">O</span><span class="pic"><img src="i.png"/></span></p>',
     ],
 )
@@ -486,6 +487,10 @@ def test_the_page_is_put_back(body):
     texts = [(b.get("blocks") or [b])[0]["text"].strip() for b in blocks]
     moved = body.startswith('<p class="p"> ')
     assert ("Once" in texts) == moved, texts
+    # Not moved, the box keeps its own words: none lost or joined.
+    box = root.find(f".//{{{XHTML}}}code")
+    if box is not None:
+        assert (box.text in texts) != moved, texts
 
 
 def test_a_lone_initial_of_a_split_paragraph_is_written_dropped(tmp_path):
