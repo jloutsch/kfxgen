@@ -2261,6 +2261,32 @@ def _leading_float(node, style_resolver):
     return None, False
 
 
+def _inline_layer(elem, css):
+    """What an inline element writes as one run over its whole text, with the
+    runs inside layered on it: its direction (`_inline_bidi`) and its CSS
+    border with the padding inside it (#859), as Kindle Previewer 4.0.6
+    writes them (probes B859, E859). Not a floated one's:
+    Previewer writes it as a container of its own (G15), or as a drop cap with no border (E07).
+    Nor a block's, which is its own box (G03)."""
+    keys = _inline_bidi(elem, css)
+    css = css or {}
+    if (
+        # calibre gives None when no rule sets it: a block tag's always does.
+        str(css.get("display") or "inline").strip().lower()
+        in ("inline", "inline-block")
+        and str(css.get("float") or "none").strip().lower() == "none"
+    ):
+        border, padding = _css_border(css), _box_padding(css) or {}
+        if elem.get(_V_AUTHOR) is not None and elem.get(_VERTICAL) is None:
+            # `_vertical_box` put them in a block's slots; a run's stay on
+            # their own sides (QA's X08, X27 on #858).
+            padding = {_VERTICAL_SLOTS[slot]: v for slot, v in padding.items()}
+        if border:
+            keys["border"] = tuple(sorted(border.items()))
+            keys["padding"] = tuple(sorted(padding.items()))
+    return keys
+
+
 def _initial(elem, css, text, spans, style_resolver):
     """A paragraph's initial (#240), from its resolved `css`: its spans with
     the `::first-letter` CSS on the letter, and how many characters a drop
@@ -2958,10 +2984,10 @@ def _walk_inline(
     if local in _MONO_TAGS and "font-family" not in (own_css or {}):
         cur.add(make_mono_flag(("monospace",)))
     if not is_root:
-        keys = _inline_bidi(elem, own_css)
+        keys = _inline_layer(elem, own_css)
         if keys.keys() - {"lang"}:
-            # Its own direction: a run over its whole text, its language in
-            # it (#710's P02).
+            # Its own direction or border: a run over its whole text, its
+            # language in it (#710's P02, #859's G08).
             depth = 1 + sum(
                 1 for f in cur if isinstance(f, tuple) and f[0] == BIDI_FLAG
             )
@@ -6234,13 +6260,94 @@ def _inline_blocks_as_spans(body, style_resolver, block_tags):
 _SPLIT_FOR_PICTURE_TAGS = frozenset({"p", "div", "blockquote"})
 
 
+#: The % width from which an inline-block takes a line of its own even with
+#: words beside it in the source: Previewer keeps 92% inline, splits 93%
+#: (QA's WE91-WE96 on #858).
+_OWN_LINE_WIDTH = 93
+
+
+def _line_share(local, css):
+    """The % of the line an inline element set `inline-block` takes, from
+    its % width; 0 for any other. At 50 or more no two share a line: Kindle
+    Previewer 4.0.6 writes each as a block of its own, Linux Voice's code
+    lines (`code.code { display: inline-block; width: 96% }`) among them
+    (P855 C01-C05, #855). Narrower ones side by side are #785; a px or em
+    width Previewer writes as a block or words by the line (P855 C07-C08) is
+    left inline. An <a> Previewer keeps inline even at 96% (QA's K16)."""
+    css = css or {}
+    if str(css.get("display") or "").strip().lower() != "inline-block":
+        return 0
+    if local == "a" or not _draws_as_block(local, {"display": "block"}):
+        return 0
+    width = parse_css_length(str(css.get("width") or ""))
+    return float(width[0]) if width and width[1] == "$314" else 0
+
+
+def _has_words_beside(box, style_resolver):
+    """Whether words share `box`'s line in the source: text between it and
+    the paragraph's ends, a <br/>, a block or another line-wide box."""
+
+    def edge(e):
+        if not isinstance(e.tag, str):
+            return False
+        local = _local_tag(e.tag)
+        css = style_resolver(e)
+        display = str((css or {}).get("display") or "").strip().lower()
+        return (
+            local == "br" or _line_share(local, css) >= 50 or display in _BLOCK_DISPLAYS
+        )
+
+    def content(e):
+        # Its words, or a picture's stand-in: a picture beside a box keeps
+        # it inline, as Previewer does (QA's R17 on #858).
+        if not isinstance(e.tag, str):
+            return ()
+        if any(
+            _local_tag(d.tag) in ("img", "svg")
+            for d in e.iter()
+            if isinstance(d.tag, str)
+        ):
+            return ("picture",)
+        return e.itertext()
+
+    words = [box.tail or ""]
+    for s in box.itersiblings():
+        if edge(s):
+            break
+        words.extend([*content(s), s.tail or ""])
+    for s in box.itersiblings(preceding=True):
+        words.append(s.tail or "")
+        if edge(s):
+            break
+        words.extend(content(s))
+    else:
+        words.append(box.getparent().text or "")
+    return bool("".join(words).strip())
+
+
+def _fills_its_line(elem, local, css, style_resolver):
+    """Whether an inline-block takes a line of its own, as Previewer writes
+    it: half the line or more with no words beside it, or 93% or more (QA's
+    W cases on #858: 50-92% between words stays inline, after a <br/> it
+    splits). Not in vertical text, where Previewer keeps 96% inline (KV1);
+    a vertical book set so by its spine alone isn't checked."""
+    share = _line_share(local, css)
+    if share < 50:
+        return False
+    mode = _file_writing_mode(elem.getroottree().getroot(), style_resolver)
+    if mode == "vertical-rl":
+        return False
+    return share >= _OWN_LINE_WIDTH or not _has_words_beside(elem, style_resolver)
+
+
 def _picture_spans_as_blocks(body, style_resolver):
     """Rename each <span> (or other inline element) that its CSS draws as a
     block, that holds a picture, and that is a child of a <p>, <div> or
     <blockquote>, to a <div>, so the walk splits the paragraph round it.
     Kindle Previewer 4.0.6 writes it as a block of its own, placed by its
     text-align: pg33283 centres 649 equations so (P851 B01-B16, #851).
-    One of words alone keeps #233's line break.
+    One of words alone keeps #233's line break, unless `_fills_its_line`:
+    Linux Voice's code lines, each a block in Previewer's book (#855).
 
     Returns `(element, tag)` pairs to put back, as `_inline_blocks_as_spans`."""
     if style_resolver is None:
@@ -6251,7 +6358,8 @@ def _picture_spans_as_blocks(body, style_resolver):
             continue
         local = _local_tag(elem.tag)
         css = style_resolver(elem)
-        if local == "img" or not _draws_as_block(local, css):
+        wide = _fills_its_line(elem, local, css, style_resolver)
+        if local == "img" or not (wide or _draws_as_block(local, css)):
             continue
         if local == "a" and elem.get("href") is not None:
             # A link: renamed, it was lost (QA's C21 on #853).
@@ -6260,7 +6368,7 @@ def _picture_spans_as_blocks(body, style_resolver):
             # Floated, it stays in the paragraph, as Previewer keeps
             # pg65580's `span.centerpic { float: left; width: 100% }`.
             continue
-        if not any(
+        if not wide and not any(
             isinstance(d.tag, str) and _local_tag(d.tag) == "img"
             for d in elem.iterdescendants()
         ):
@@ -6271,13 +6379,16 @@ def _picture_spans_as_blocks(body, style_resolver):
         if holder is None or _local_tag(holder.tag) not in _SPLIT_FOR_PICTURE_TAGS:
             continue
         renamed.append((elem, elem.tag))
-        elem.tag = elem.tag[: -len(local)] + "div"
+    # Renamed after all are found: `_has_words_beside` reads the tags.
+    for elem, tag in renamed:
+        elem.tag = tag[: -len(_local_tag(tag))] + "div"
     return renamed
 
 
 def _rename_by_display(body, style_resolver, block_tags, renamed):
-    """Rename blocks drawn inline to spans (#780), then block pictures in a
-    paragraph's words to <div>s (#851); add both to `renamed` to put back.
+    """Rename blocks drawn inline to spans (#780), then block pictures and
+    line-wide inline-blocks in a paragraph's words to <div>s (#851, #855);
+    add both to `renamed` to put back.
     Returns the inline spans and the split paragraphs: `[paragraph, words
     before its first picture not yet flushed]` pairs, for those holding no block but its pictures. The
     elements, not their `id()` (#712)."""
@@ -6294,15 +6405,118 @@ def _rename_by_display(body, style_resolver, block_tags, renamed):
             continue
         others = (c for c in holder if not any(c is d for d, _t in picture_divs))
         if not any(isinstance(c.tag, str) and c.tag in block_tags for c in others):
+            _initial_into_box(holder, div, style_resolver, renamed)
             # Whether words come before the first picture: only those keep
             # the first-line indent.
             lead = [holder.text or ""]
             for c in holder:
                 if c is div:
                     break
-                lead.extend([*c.itertext(), c.tail or ""])
+                # A comment has no itertext (QA's R11, M01-M03 on #858).
+                lead.extend(
+                    [*(c.itertext() if isinstance(c.tag, str) else ()), c.tail or ""]
+                )
             split.append([holder, bool("".join(lead).strip())])
     return inline_spans, split
+
+
+def _initial_into_box(holder, box, style_resolver, renamed):
+    """Move a <p>'s lone floated initial (`<span class="dropcap">O</span>`)
+    into the line-wide box after it, so it is that box's initial. Previewer
+    writes it as an entry of its own, which the Paperwhite draws apart from
+    its word (#858's D3, user-seen 2026-12-22); the user chose D1's look.
+    Adds the move's undo to `renamed`."""
+    if _local_tag(holder.tag) != "p" or (holder.text or "").strip():
+        return
+    # Comments, processing instructions and empty elements (an anchor) aren't
+    # between them (as R11; QA's review of 8d91116). An empty one stays put.
+    before = list(itertools.takewhile(lambda c: c is not box, holder))
+    caps = [
+        c
+        for c in before
+        if isinstance(c.tag, str) and (_local_tag(c.tag) == "br" or _has_content(c))
+    ]
+    if (
+        len(caps) != 1
+        or any((c.tail or "").strip() for c in before)
+        or not "".join(caps[0].itertext()).strip()
+        or not _is_float_left(style_resolver(caps[0]))
+        or str(style_resolver(box).get("display") or "").strip().lower()
+        != "inline-block"
+    ):
+        return
+    cap = caps[0]
+    # Whitespace between them stays one space, as main writes it.
+    # Whitespace in an empty element between them counts too (QA: main
+    # writes "O\u00a0nce" for `O</span><span>&#160;</span><code>nce`).
+    after = before[before.index(cap) :]
+    gap = [c.tail or "" for c in after]
+    gap += ["".join(c.itertext()) for c in after[1:] if isinstance(c.tag, str)]
+    space = " " if "".join(gap) else ""
+    at, tail, text = holder.index(cap), cap.tail, box.text
+    box.insert(0, cap)
+    cap.tail, box.text = space + (text or ""), None
+
+    def undo():
+        box.text = text
+        holder.insert(at, cap)
+        cap.tail = tail
+
+    renamed.append((cap, undo))
+
+
+def _opens_in_normal_space(holder, style_resolver):
+    """Whether the element holding a paragraph's first letter has normal
+    white-space, which decides whether Kindle Previewer 4.0.6 drops the later
+    pieces' letters too (QA's V01-V19 on #858; T859 T01-T07)."""
+    # A no-break space isn't the letter (QA's Y10).
+    text = holder.xpath("(.//text()[normalize-space(translate(., '\u00a0', ' '))])[1]")
+    if not text:
+        return True
+    elem = text[0].getparent()
+    css = style_resolver(elem.getparent() if text[0].is_tail else elem)
+    return str((css or {}).get("white-space") or "normal").strip().lower() == "normal"
+
+
+def _leaf_initial(elem, css, piece, split_paragraphs, style_resolver):
+    """`_initial` for a <p>; for a line-wide box split from one, the <p>'s:
+    the box drops its own first letter, as each piece of words does (#851),
+    since Previewer writes the paragraph's `$125`/`$126` on each box (QA's
+    K06, K07, R14 on #858). `piece` is (text, spans)."""
+    text, spans = piece
+    if _local_tag(elem.tag) == "p":
+        return _initial(elem, css, text, spans, style_resolver)
+    holder = elem.getparent()
+    # A box renamed to a <div>, as no picture's is (#851).
+    if str((css or {}).get("display") or "").strip().lower() != "inline-block":
+        return spans, None
+    entry = next((e for e in split_paragraphs if e[0] is holder), None)
+    if entry is None:
+        return spans, None
+    return _piece_initial(entry, holder, None, text, spans, style_resolver)
+
+
+def _piece_initial(entry, holder, css, text, spans, style_resolver):
+    """`(spans, drop)` for a piece of a split paragraph, words or a box.
+    The first piece takes the <p>'s initial (#240) and records its size in
+    `entry`; each later one drops its own first letter at that size, as
+    Previewer writes `$125`/`$126` on every piece (P851d D1-D6; QA's K06,
+    K07, R14 on #858), unless the first letter's white-space isn't normal
+    (#858's D1, seen on the Paperwhite). `css` is the <p>'s, else read here."""
+    if _local_tag(holder.tag) != "p":
+        return spans, None
+    if len(entry) == 2:
+        if css is None:
+            css = style_resolver(holder)
+        spans, drop = _initial(holder, css, text, spans, style_resolver)
+        size = next((run_font_size(f) for s, _n, f in spans if s == 0), None)
+        repeats = drop and size and _opens_in_normal_space(holder, style_resolver)
+        entry.append((drop, size) if repeats else None)
+        return spans, drop
+    if not entry[2]:
+        return spans, None
+    drop, size = entry[2]
+    return _with_initial(spans, drop, frozenset({make_size_flag(size)})), drop
 
 
 def _split_paragraph_piece(split_paragraphs, elem, css, piece, style_resolver):
@@ -6325,16 +6539,12 @@ def _split_paragraph_piece(split_paragraphs, elem, css, piece, style_resolver):
     if entry is None or css is None:
         return container_style, spans
     style = _with_bidi(compute_block_style(css), elem, style_resolver)
-    drop = None
-    if len(entry) == 2 and _local_tag(elem.tag) == "p":
-        spans, drop = _initial(elem, css, text, spans, style_resolver)
-        size = next((run_font_size(f) for s, _n, f in spans if s == 0), None)
-        entry.append((drop, size) if drop and size else None)
-    elif len(entry) > 2 and entry[2]:
-        drop, size = entry[2]
-        spans = _with_initial(spans, drop, frozenset({make_size_flag(size)}))
+    spans, drop = _piece_initial(entry, elem, css, text, spans, style_resolver)
     if drop:
+        # Even the initial alone, as Previewer drops a floated span's "O"
+        # before code lines (QA's R14 on #858).
         style["drop_cap"] = drop
+        style["drop_cap_alone"] = True
     if not entry[1]:
         style["indent"] = None
     else:
@@ -6353,7 +6563,10 @@ def extract_blocks_from_html(element, *args, **kwargs):
         return _extract_blocks(element, *args, renamed=renamed, **kwargs)
     finally:
         for elem, tag in renamed:
-            elem.tag = tag
+            if callable(tag):
+                tag()
+            else:
+                elem.tag = tag
 
 
 def _extract_blocks(
@@ -7220,8 +7433,10 @@ def _extract_blocks(
                         bstyle["align"] = _row_align(
                             elem, bstyle["align"], style_resolver
                         )
-                    if bstyle is not None and _local_tag(elem.tag) == "p":
-                        spans, drop = _initial(elem, css, text, spans, style_resolver)
+                    if bstyle is not None:
+                        spans, drop = _leaf_initial(
+                            elem, css, (text, spans), split_paragraphs, style_resolver
+                        )
                         if drop:
                             bstyle["drop_cap"] = drop
                     if (

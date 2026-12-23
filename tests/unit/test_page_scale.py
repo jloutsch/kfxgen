@@ -152,13 +152,16 @@ def _first_x(body):
     [
         # 10% of a 300px (135pt) box is 1.125em on either page.
         ('<div class="w"><p class="m">x</p><p>y</p></div>', [1.125, 1.125]),
+        # A comment before it is nothing there: Gutenberg's "<!-- Page vi -->"
+        # (#858 at 1de6c17 lost 18 of pg22120's files on it).
+        ('<div class="w"><!-- c --><p class="m">x</p><p>y</p></div>', [1.125, 1.125]),
         # A box narrowed by two 20pt borders, and by 4em of padding too: a
         # share of a wider page is more ems (values as kfxgen computes them,
         # pinned so each part of the share follows the page).
         ('<div class="b"><p class="m">x</p><p>y</p></div>', [2.99167, 3.79167]),
         ('<div class="pd b"><p class="m">x</p><p>y</p></div>', [2.19167, 2.99167]),
     ],
-    ids=["px-width", "border", "padding-em"],
+    ids=["px-width", "comment", "border", "padding-em"],
 )
 def test_a_percent_margin_in_a_box_is_a_share_of_the_box(body, want):
     got = _each(lambda: _first_x(body)["margin_above"])
