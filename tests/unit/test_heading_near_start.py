@@ -69,3 +69,96 @@ def test_a_heading_in_a_table_cell(tmp_path):
         output_path=str(out),
     )
     assert _lines(load_fragments(out))[:2] == ["Chapter 1", "Body."]
+
+
+def _css(elem):
+    """The element's style attribute, with a computed px font size, as
+    calibre's resolver gives every element one."""
+    css = dict(
+        (k.strip(), v.strip())
+        for k, _, v in (d.partition(":") for d in (elem.get("style") or "").split(";"))
+        if v
+    )
+    css["font-size"] = float(css.get("font-size", "16"))
+    return css
+
+
+def _styled_book(tmp_path, body):
+    xhtml = f'<html xmlns="http://www.w3.org/1999/xhtml"><body>{body}</body></html>'
+    blocks = _conv.extract_blocks_from_html(
+        etree.fromstring(xhtml.encode()), base_href="c.xhtml", style_resolver=_css
+    )
+    out = tmp_path / "s.kfx"
+    NativeKFXGenerator().generate_full_book(
+        title="T",
+        author="A",
+        chapters=[
+            {"title": "Review: Kobo", "text": "x", "blocks": blocks},
+            {
+                "title": "Next",
+                "text": "x",
+                "blocks": _conv.extract_blocks_from_html(
+                    etree.fromstring(
+                        b'<html xmlns="http://www.w3.org/1999/xhtml"><body><p>N.</p></body></html>'
+                    ),
+                    base_href="n.xhtml",
+                ),
+            },
+        ],
+        output_path=str(out),
+    )
+    return _lines(load_fragments(out))
+
+
+BIG = "font-size:32"
+BOLD = "font-weight:bold"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("body", "lines"),
+    [
+        # Linux Voice's article title: a 2em bold paragraph (#856).
+        (
+            f'<p style="{BIG};{BOLD}">Kobo Aura</p><p>Body.</p><p>More.</p>',
+            ["Kobo Aura", "Body.", "More."],
+        ),
+        (f'<p style="{BIG}">Kobo Aura</p><p>Body.</p>', ["Kobo Aura", "Body."]),
+        (f'<p style="{BOLD}">Kobo Aura</p><p>Body.</p>', ["Kobo Aura", "Body."]),
+        ("<p><b>Kobo Aura</b></p><p>Body.</p>", ["Kobo Aura", "Body."]),
+        # Set as the rest of the section is: the label stays.
+        (
+            "<p>Kobo Aura</p><p>Body.</p>",
+            ["Review: Kobo", "Kobo Aura", "Body."],
+        ),
+        (
+            f'<p style="{BOLD}">Kobo Aura</p><p style="{BOLD}">Body.</p>',
+            ["Review: Kobo", "Kobo Aura", "Body."],
+        ),
+        (
+            "<p>Kobo <b>Aura</b></p><p>Body.</p>",
+            ["Review: Kobo", "Kobo Aura", "Body."],
+        ),
+        # Only the section's first block: a styled line further down is not
+        # its opening.
+        (
+            f'<p>Body.</p><p style="{BIG};{BOLD}">Kobo Aura</p>',
+            ["Review: Kobo", "Body.", "Kobo Aura"],
+        ),
+        # Nothing else to compare it with: the label stays.
+        (f'<p style="{BIG};{BOLD}">Kobo Aura</p>', ["Review: Kobo", "Kobo Aura"]),
+    ],
+    ids=[
+        "big-bold",
+        "big",
+        "bold",
+        "bold-run",
+        "plain",
+        "all-bold",
+        "part-bold",
+        "not-first",
+        "alone",
+    ],
+)
+def test_a_first_paragraph_set_as_a_title_takes_the_labels_place(tmp_path, body, lines):
+    assert _styled_book(tmp_path, body)[: len(lines)] == lines

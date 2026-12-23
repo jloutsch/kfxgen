@@ -1388,8 +1388,12 @@ def _heading_near_start(blocks, title=None):
     the title cut took the label's words off it and printed them above the
     box, or printed a label over it, where Kindle Previewer 4.0.3 prints the
     book's heading whole in the box (QA's P749b T, U, W, and P749c, on
-    #749). A heading in a box in a table cell counts too (#660)."""
-    for i, block in enumerate(_drop_edge_rules(blocks or ())[:_MAX_SPLIT_TITLE_BLOCKS]):
+    #749). A heading in a box in a table cell counts too (#660). So does a
+    first paragraph set as a title (`_set_as_title`, #856)."""
+    blocks = _drop_edge_rules(blocks or ())
+    if _set_as_title(blocks):
+        return True
+    for i, block in enumerate(blocks[:_MAX_SPLIT_TITLE_BLOCKS]):
         if block.get("heading"):
             return True
         if block.get("type") == "box":
@@ -1406,6 +1410,44 @@ def _heading_near_start(blocks, title=None):
                 ):
                     return True
     return False
+
+
+def _all_bold(block):
+    """Whether all of `block`'s words are bold: its own style, or one bold
+    run over them."""
+    if (block.get("block_style") or {}).get("bold"):
+        return True
+    text = block["text"]
+    words = len(text.strip())
+    lead = len(text) - len(text.lstrip())
+    return words > 0 and any(
+        "bold" in flags and s <= lead and s + n >= lead + words
+        for s, n, flags in block.get("spans") or ()
+    )
+
+
+def _set_as_title(blocks):
+    """Whether a section's first block is a paragraph set as its title: bold
+    where most of the section's other text isn't, or larger than most of it.
+    Magazines set article titles so, not as headings, and Kindle Previewer
+    4.0.6 prints no label over them (Linux Voice, #856). With no other text
+    to compare it with, it isn't one."""
+    texts = [b for b in blocks if b.get("type") in (None, "text")]
+    if not blocks or len(texts) < 2 or texts[0] is not blocks[0]:
+        return False
+    first = texts[0]
+    if first.get("heading") or not IMG_TOKEN_RE.sub("", first["text"]).strip():
+        return False
+    sizes, bold = collections.Counter(), collections.Counter()
+    for b in texts[1:]:
+        n = len(b["text"].strip())
+        sizes[(b.get("block_style") or {}).get("font_size")] += n
+        bold[_all_bold(b)] += n
+    main = max(sizes, key=sizes.get)
+    size = (first.get("block_style") or {}).get("font_size")
+    if size and main and size > main:
+        return True
+    return _all_bold(first) and not max(bold, key=bold.get)
 
 
 def _ruby_heading_title(blocks, title):
