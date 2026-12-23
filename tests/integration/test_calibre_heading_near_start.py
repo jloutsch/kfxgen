@@ -129,6 +129,10 @@ STYLED_FILES = {
     "r5.xhtml": '<p style="font-size:2em">R5 Title</p><table><tr><td>'
     + "R5 a long cell of words. " * 8
     + "</td></tr></table><p>R5 text.</p>",
+    # kfxgen prints a copyright page at one size of its own: a first
+    # paragraph larger in its CSS isn't larger there (QA on #864).
+    "r6.xhtml": '<p style="font-size:1.1em">R6 All rights reserved.</p>'
+    "<p>R6 text.</p><p>R6 more.</p>",
 }
 STYLED_TOC = [
     ("Review: Kobo", "r1.xhtml"),
@@ -136,6 +140,7 @@ STYLED_TOC = [
     ("Review: Boxed", "r3.xhtml"),
     ("Review: Box after", "r4.xhtml"),
     ("Review: Table after", "r5.xhtml"),
+    ("Copyright", "r6.xhtml"),
 ]
 
 
@@ -171,4 +176,8 @@ def test_a_first_paragraph_set_as_a_title_takes_the_labels_place(calibre):  # no
         "R5 Title",
         ("R5 a long cell of words. " * 8).strip(),
         "R5 text.",
+        "Copyright",
+        "R6 All rights reserved.",
+        "R6 text.",
+        "R6 more.",
     ], f"calibre {version}: {lines}"

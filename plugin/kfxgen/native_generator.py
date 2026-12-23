@@ -1375,7 +1375,7 @@ def _in_written_order(block):
     return block
 
 
-def _heading_near_start(blocks, title=None):
+def _heading_near_start(blocks, title=None, by_size=True):
     """Whether the book prints its own heading among the section's first
     blocks, past the first: after an epigraph or a picture, or in a table
     cell. kfxgen then prints no label of its own, as Kindle Previewer has
@@ -1391,7 +1391,7 @@ def _heading_near_start(blocks, title=None):
     #749). A heading in a box in a table cell counts too (#660). So does a
     first paragraph set as a title (`_set_as_title`, #856)."""
     blocks = _drop_edge_rules(blocks or ())
-    if _set_as_title(blocks):
+    if _set_as_title(blocks, by_size):
         return True
     for i, block in enumerate(blocks[:_MAX_SPLIT_TITLE_BLOCKS]):
         if block.get("heading"):
@@ -1426,14 +1426,16 @@ def _all_bold(block):
     )
 
 
-def _set_as_title(blocks):
+def _set_as_title(blocks, by_size=True):
     """Whether a section's first block is a paragraph set as its title: bold
     where most of the section's other text isn't, or larger than most of it.
     Magazines set article titles so, not as headings, and Kindle Previewer
     4.0.6 prints no label over them (Linux Voice, #856). With no other text
     to compare it with, it isn't one; nor is a picture, which keeps the
     label as #492 left it (the user's choice on #856). A box or a table
-    first has no paragraph style of its own, so it isn't one either."""
+    first has no paragraph style of its own, so it isn't one either.
+    Without `by_size` only bold counts: a page kfxgen prints at one size of
+    its own (a copyright page) shows no larger first line (QA on #864)."""
     first = blocks[0] if blocks else None
     if first is None or not IMG_TOKEN_RE.sub("", first["text"]).strip():
         return False
@@ -1448,7 +1450,7 @@ def _set_as_title(blocks):
         return False
     main = max(sizes, key=sizes.get)
     size = (first.get("block_style") or {}).get("font_size")
-    if size and main and size > main:
+    if by_size and size and main and size > main:
         return True
     return _all_bold(first) and not max(bold, key=bold.get)
 
@@ -6930,7 +6932,11 @@ class NativeKFXGenerator:
             heading_near_start = (
                 not toc_links
                 and title_spans is None
-                and _heading_near_start(chapter.get("blocks"), title)
+                and _heading_near_start(
+                    chapter.get("blocks"),
+                    title,
+                    by_size=chapter.get("font_size", 1.0) == 1.0,
+                )
             )
             # A label spelling out the book's first blocks, a heading split
             # over them: they print as they are, each its own entry, and

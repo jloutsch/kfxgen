@@ -83,7 +83,7 @@ def _css(elem):
     return css
 
 
-def _styled_book(tmp_path, body):
+def _styled_book(tmp_path, body, **chapter):
     xhtml = f'<html xmlns="http://www.w3.org/1999/xhtml"><body>{body}</body></html>'
     blocks = _conv.extract_blocks_from_html(
         etree.fromstring(xhtml.encode()), base_href="c.xhtml", style_resolver=_css
@@ -93,7 +93,7 @@ def _styled_book(tmp_path, body):
         title="T",
         author="A",
         chapters=[
-            {"title": "Review: Kobo", "text": "x", "blocks": blocks},
+            {"title": "Review: Kobo", "text": "x", "blocks": blocks, **chapter},
             {
                 "title": "Next",
                 "text": "x",
@@ -153,6 +153,18 @@ BOLD = "font-weight:bold"
             f'<p>Body.</p><p style="{BIG};{BOLD}">Kobo Aura</p>',
             ["Review: Kobo", "Body.", "Kobo Aura"],
         ),
+        # Against the size most of the rest has, not the smallest (QA's M05).
+        (
+            '<p style="font-size:14">Kobo Aura</p><p>Body.</p><p>Body two.</p>'
+            '<p>Body three.</p><p style="font-size:12.8">A note.</p>',
+            ["Review: Kobo", "Kobo Aura", "Body."],
+        ),
+        # Bold where most of the rest isn't, though some is (QA's M04).
+        (
+            f'<p style="{BOLD}">Kobo Aura</p><p>Body one.</p><p>Body two.</p>'
+            f'<p style="{BOLD}">Bold.</p>',
+            ["Kobo Aura", "Body one."],
+        ),
         # Nothing else to compare it with: the label stays.
         (f'<p style="{BIG};{BOLD}">Kobo Aura</p>', ["Review: Kobo", "Kobo Aura"]),
         (
@@ -181,6 +193,8 @@ BOLD = "font-weight:bold"
         "bold-start",
         "italic",
         "not-first",
+        "smaller-note",
+        "some-bold-rest",
         "alone",
         "only-a-picture-after",
         "picture-first",
@@ -196,3 +210,31 @@ def test_a_section_of_no_blocks_has_no_title():
     from kfxgen.native_generator import _heading_near_start
 
     assert _heading_near_start([]) is False
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("style", "lines"),
+    [
+        # A page kfxgen prints at one size of its own (a copyright page): a
+        # first paragraph larger in its CSS isn't larger on the page, so the
+        # label stays (QA on #864: 17 books in QA's sample).
+        ("font-size:17.6", ["Review: Kobo", "Kobo Aura", "Body."]),
+        # Bold still shows there.
+        (BOLD, ["Kobo Aura", "Body."]),
+    ],
+    ids=["larger", "bold"],
+)
+def test_on_a_page_kfxgen_sizes_only_bold_makes_a_title(tmp_path, style, lines):
+    body = f'<p style="{style}">Kobo Aura</p><p>Body.</p><p>More.</p>'
+    assert _styled_book(tmp_path, body, font_size=0.75)[: len(lines)] == lines
+
+
+@pytest.mark.unit
+def test_a_bold_run_over_the_words_past_a_leading_space():
+    from kfxgen.native_generator import _all_bold
+
+    run = (1, 9, frozenset({"bold"}))
+    assert _all_bold({"text": " Kobo Aura", "spans": [run]})
+    assert not _all_bold({"text": " Kobo Aura H2O", "spans": [run]})
+    assert not _all_bold({"text": "Kobo Aura ", "spans": [(1, 9, frozenset({"bold"}))]})
