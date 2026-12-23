@@ -139,6 +139,14 @@ BOLD = "font-weight:bold"
             "<p>Kobo <b>Aura</b></p><p>Body.</p>",
             ["Review: Kobo", "Kobo Aura", "Body."],
         ),
+        (
+            "<p><b>Kobo</b> Aura</p><p>Body.</p>",
+            ["Review: Kobo", "Kobo Aura", "Body."],
+        ),
+        (
+            "<p><i>Kobo Aura</i></p><p>Body.</p>",
+            ["Review: Kobo", "Kobo Aura", "Body."],
+        ),
         # Only the section's first block: a styled line further down is not
         # its opening.
         (
@@ -147,6 +155,20 @@ BOLD = "font-weight:bold"
         ),
         # Nothing else to compare it with: the label stays.
         (f'<p style="{BIG};{BOLD}">Kobo Aura</p>', ["Review: Kobo", "Kobo Aura"]),
+        (
+            f'<p style="{BIG};{BOLD}">Kobo Aura</p><p><img src="a.jpg"/></p>',
+            ["Review: Kobo", "Kobo Aura"],
+        ),
+        # A picture first, its title drawn in it, keeps the label (the
+        # user's choice on #856), however it is set.
+        (
+            f'<p><img src="a.jpg"/></p><p style="{BIG};{BOLD}">Kobo</p><p>Body.</p>',
+            ["Review: Kobo", "Kobo", "Body."],
+        ),
+        (
+            f'<p style="{BIG};{BOLD}"><img src="a.jpg"/></p><p>Body.</p>',
+            ["Review: Kobo", "Body."],
+        ),
     ],
     ids=[
         "big-bold",
@@ -156,9 +178,21 @@ BOLD = "font-weight:bold"
         "plain",
         "all-bold",
         "part-bold",
+        "bold-start",
+        "italic",
         "not-first",
         "alone",
+        "only-a-picture-after",
+        "picture-first",
+        "big-picture",
     ],
 )
 def test_a_first_paragraph_set_as_a_title_takes_the_labels_place(tmp_path, body, lines):
     assert _styled_book(tmp_path, body)[: len(lines)] == lines
+
+
+@pytest.mark.unit
+def test_a_section_of_no_blocks_has_no_title():
+    from kfxgen.native_generator import _heading_near_start
+
+    assert _heading_near_start([]) is False

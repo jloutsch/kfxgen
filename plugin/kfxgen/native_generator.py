@@ -1420,7 +1420,7 @@ def _all_bold(block):
     text = block["text"]
     words = len(text.strip())
     lead = len(text) - len(text.lstrip())
-    return words > 0 and any(
+    return any(
         "bold" in flags and s <= lead and s + n >= lead + words
         for s, n, flags in block.get("spans") or ()
     )
@@ -1431,18 +1431,21 @@ def _set_as_title(blocks):
     where most of the section's other text isn't, or larger than most of it.
     Magazines set article titles so, not as headings, and Kindle Previewer
     4.0.6 prints no label over them (Linux Voice, #856). With no other text
-    to compare it with, it isn't one."""
-    texts = [b for b in blocks if b.get("type") in (None, "text")]
-    if not blocks or len(texts) < 2 or texts[0] is not blocks[0]:
-        return False
-    first = texts[0]
-    if first.get("heading") or not IMG_TOKEN_RE.sub("", first["text"]).strip():
+    to compare it with, it isn't one; nor is a picture, which keeps the
+    label as #492 left it (the user's choice on #856). A box or a table
+    first has no paragraph style of its own, so it isn't one either."""
+    first = blocks[0] if blocks else None
+    if first is None or not IMG_TOKEN_RE.sub("", first["text"]).strip():
         return False
     sizes, bold = collections.Counter(), collections.Counter()
-    for b in texts[1:]:
-        n = len(b["text"].strip())
-        sizes[(b.get("block_style") or {}).get("font_size")] += n
-        bold[_all_bold(b)] += n
+    # A box's paragraphs count; a table's text, which has no style, doesn't.
+    for b in _unboxed(blocks[1:]):
+        if b.get("type") in (None, "text"):
+            n = len(IMG_TOKEN_RE.sub("", b["text"]).strip())
+            sizes[(b.get("block_style") or {}).get("font_size")] += n
+            bold[_all_bold(b)] += n
+    if not sum(sizes.values()):
+        return False
     main = max(sizes, key=sizes.get)
     size = (first.get("block_style") or {}).get("font_size")
     if size and main and size > main:
