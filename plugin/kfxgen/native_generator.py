@@ -1428,7 +1428,8 @@ def _all_bold(block):
 
 def _set_as_title(blocks, by_size=True):
     """Whether a section's first block is a paragraph set as its title: bold
-    where most of the section's other text isn't, or larger than most of it.
+    where most of the section's other text isn't, or at least 5% larger than
+    most of it.
     Magazines set article titles so, not as headings, and Kindle Previewer
     4.0.6 prints no label over them (Linux Voice, #856). With no other text
     to compare it with, it isn't one; nor is a picture, which keeps the
@@ -1450,7 +1451,8 @@ def _set_as_title(blocks, by_size=True):
         return False
     main = max(sizes, key=sizes.get)
     size = (first.get("block_style") or {}).get("font_size")
-    if by_size and size and main and size > main:
+    # 5% at least: a rounding difference isn't a title (the user's choice).
+    if by_size and size and main and size >= main * 1.05:
         return True
     return _all_bold(first) and not max(bold, key=bold.get)
 

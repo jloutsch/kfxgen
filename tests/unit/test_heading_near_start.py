@@ -153,6 +153,13 @@ BOLD = "font-weight:bold"
             f'<p>Body.</p><p style="{BIG};{BOLD}">Kobo Aura</p>',
             ["Review: Kobo", "Body.", "Kobo Aura"],
         ),
+        # 5% larger at least: a rounding difference isn't a title (QA's P08,
+        # the user's choice on #864).
+        (
+            '<p style="font-size:16.7">Kobo Aura</p><p>Body.</p>',
+            ["Review: Kobo", "Kobo Aura"],
+        ),
+        ('<p style="font-size:16.8">Kobo Aura</p><p>Body.</p>', ["Kobo Aura", "Body."]),
         # Against the size most of the rest has, not the smallest (QA's M05).
         (
             '<p style="font-size:14">Kobo Aura</p><p>Body.</p><p>Body two.</p>'
@@ -193,6 +200,8 @@ BOLD = "font-weight:bold"
         "bold-start",
         "italic",
         "not-first",
+        "under-5-percent",
+        "5-percent",
         "smaller-note",
         "some-bold-rest",
         "alone",
