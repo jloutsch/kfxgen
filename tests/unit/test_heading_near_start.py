@@ -160,6 +160,11 @@ BOLD = "font-weight:bold"
             ["Review: Kobo", "Kobo Aura"],
         ),
         ('<p style="font-size:16.8">Kobo Aura</p><p>Body.</p>', ["Kobo Aura", "Body."]),
+        # Exactly 5% at any size: 12 * 1.05 is 12.600000000000001 (QA's nit).
+        (
+            '<p style="font-size:12.6">Kobo Aura</p><p style="font-size:12">Body.</p>',
+            ["Kobo Aura", "Body."],
+        ),
         # Against the size most of the rest has, not the smallest (QA's M05).
         (
             '<p style="font-size:14">Kobo Aura</p><p>Body.</p><p>Body two.</p>'
@@ -202,6 +207,7 @@ BOLD = "font-weight:bold"
         "not-first",
         "under-5-percent",
         "5-percent",
+        "5-percent-at-12px",
         "smaller-note",
         "some-bold-rest",
         "alone",

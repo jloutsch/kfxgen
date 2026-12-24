@@ -1452,7 +1452,8 @@ def _set_as_title(blocks, by_size=True):
     main = max(sizes, key=sizes.get)
     size = (first.get("block_style") or {}).get("font_size")
     # 5% at least: a rounding difference isn't a title (the user's choice).
-    if by_size and size and main and size >= main * 1.05:
+    # Rounded as the resolver rounds sizes, so exactly 5% counts (QA's nit).
+    if by_size and size and main and size >= round(main * 1.05, 3):
         return True
     return _all_bold(first) and not max(bold, key=bold.get)
 
