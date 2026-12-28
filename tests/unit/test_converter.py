@@ -4506,7 +4506,8 @@ class TestATailFileListedOnlyByItsNotesIsListed:
     def test_with_its_heading_after_a_line_of_text_it_stays_unlisted(self):
         # QA's probe S3: only a heading opening the file names it.
         notes = _spine_item(
-            "notes.xhtml", [("A note on the text.", []), ("Notes", []), ("1. N.", ["n1"])]
+            "notes.xhtml",
+            [("A note on the text.", []), ("Notes", []), ("1. N.", ["n1"])],
         )
         notes["blocks"][1]["heading"] = True
         notes["note_ids"] = {"n1"}
