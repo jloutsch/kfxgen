@@ -20,7 +20,9 @@ titled by the heading it opens with (#304). Before, it was titled
 
 It needs calibre installed, so it is `slow` (run with `pytest -m slow`) and
 skips when `ebook-convert` is not found. CI has no calibre, so this is
-local-only. Last run against calibre 9.15.0, where every case passes.
+local-only. Last run against calibre 9.21.0, where every case passes: there
+a lone "Chapter" heading becomes a TOC entry, so the notes file is listed
+only by its notes' links (#860).
 """
 
 import re

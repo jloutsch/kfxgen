@@ -9140,20 +9140,33 @@ def _assemble_chapters_by_coordinate(
             file_offset[si] + len(spine_blocks[si]),
         )
         if ch:
-            # Same rule as the head above, and the reason the filename title
-            # is tolerable: these spine items sit past the last TOC coordinate,
-            # so the source never listed them. Reviewing real books, what lands
-            # here is back matter the publisher deliberately left out of its
-            # own TOC — a note to the reader, a "stay in touch" page, an image
-            # wrapper. One corpus book was 835 of 994 nav entries this way,
-            # each an 85-character filename (#143).
-            ch["_omit_from_toc"] = True
-            # The filename title is ours, not the book's: never print it as
-            # the page's heading either, as for the head above (#133, #275).
-            ch["_omit_title_heading"] = True
+            _place_tail_file(ch, item, toc_entries)
             chapters.append(ch)
 
     return chapters
+
+
+def _place_tail_file(ch, item, toc_entries):
+    """Same rule as the head above, and the reason the filename title is
+    tolerable: these spine items sit past the last TOC coordinate, so the
+    source never listed them. Reviewing real books, what lands here is back
+    matter the publisher deliberately left out of its own TOC — a note to the
+    reader, a "stay in touch" page, an image wrapper. One corpus book was 835
+    of 994 nav entries this way, each an 85-character filename (#143). The
+    filename title is ours, not the book's: never print it as the page's
+    heading either, as for the head above (#133, #275).
+
+    An entry naming the file, which can only be one skipped as a footnote,
+    did list it: calibre's own TOC lists a notes file only by its notes'
+    links. One opening with a heading is named by it and listed (#860)."""
+    norm = _normalize_href(item["href"])
+    if ch["blocks"][0].get("heading") and any(
+        _normalize_href(e["href"]) == norm for e in toc_entries
+    ):
+        _retitle_from_heading(ch)
+    else:
+        ch["_omit_from_toc"] = True
+        ch["_omit_title_heading"] = True
 
 
 def extract_chapters_from_oeb(

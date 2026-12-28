@@ -4474,6 +4474,49 @@ class TestUntocedChaptersAreNotListed:
         assert not any(c.get("_omit_from_toc") for c in chapters)
 
 
+class TestATailFileListedOnlyByItsNotesIsListed:
+    """#860: with no NCX, calibre 9.21.0 lists a lone "Chapter" heading as a
+    chapter and the notes file only by its notes' links. Those entries are
+    skipped as footnotes (#225), which left the notes file past the last
+    entry, as back matter the book never listed (#143), and out of the TOC."""
+
+    def _book(self, first, note_ids=("n1",)):
+        notes = _spine_item("notes.xhtml", [(first, []), ("1. Note 1 text.", ["n1"])])
+        notes["blocks"][0]["heading"] = first == "Notes"
+        notes["note_ids"] = set(note_ids)
+        spine = [_spine_item("ch.xhtml", [("Chapter", ["c"]), ("Claim 1.", [])]), notes]
+        toc = [
+            {"title": "Chapter", "href": "ch.xhtml#c"},
+            {"title": "1", "href": "notes.xhtml#n1"},
+        ]
+        return _assemble_chapters_by_coordinate(spine, toc, _silent_log())
+
+    def test_it_is_named_by_its_heading_and_listed(self):
+        notes = self._book("Notes")[-1]
+        assert notes["title"] == "Notes"
+        assert not notes.get("_omit_from_toc")
+        # The heading is the file's own, and prints once, from its block.
+        assert notes["_omit_title_heading"] is True
+        assert notes["_from_spine"] is True
+
+    def test_with_no_heading_it_stays_unlisted(self):
+        notes = self._book("A note on the text.")[-1]
+        assert notes.get("_omit_from_toc") is True
+
+    def test_with_no_entry_naming_it_it_stays_unlisted(self):
+        notes = _spine_item("notes.xhtml", [("Notes", []), ("1. Note.", [])])
+        notes["blocks"][0]["heading"] = True
+        spine = [_spine_item("ch.xhtml", [("Chapter", ["c"])]), notes]
+        toc = [{"title": "Chapter", "href": "ch.xhtml#c"}]
+        chapters = _assemble_chapters_by_coordinate(spine, toc, _silent_log())
+        assert chapters[-1].get("_omit_from_toc") is True
+
+    def test_an_entry_not_naming_a_note_leaves_it_unlisted(self):
+        # The entry lands past the notes, so the file isn't a tail orphan.
+        chapters = self._book("Notes", note_ids=())
+        assert [c["title"] for c in chapters] == ["Chapter", "1"]
+
+
 class TestImageHrefsResolveAgainstTheirDocument:
     """`<img src>` must be resolved the way `<a href>` already is.
 
