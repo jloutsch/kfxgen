@@ -1375,7 +1375,7 @@ def _in_written_order(block):
     return block
 
 
-def _heading_near_start(blocks, title=None):
+def _heading_near_start(blocks, title=None, by_size=True):
     """Whether the book prints its own heading among the section's first
     blocks, past the first: after an epigraph or a picture, or in a table
     cell. kfxgen then prints no label of its own, as Kindle Previewer has
@@ -1388,8 +1388,12 @@ def _heading_near_start(blocks, title=None):
     the title cut took the label's words off it and printed them above the
     box, or printed a label over it, where Kindle Previewer 4.0.3 prints the
     book's heading whole in the box (QA's P749b T, U, W, and P749c, on
-    #749). A heading in a box in a table cell counts too (#660)."""
-    for i, block in enumerate(_drop_edge_rules(blocks or ())[:_MAX_SPLIT_TITLE_BLOCKS]):
+    #749). A heading in a box in a table cell counts too (#660). So does a
+    first paragraph set as a title (`_set_as_title`, #856)."""
+    blocks = _drop_edge_rules(blocks or ())
+    if _set_as_title(blocks, by_size):
+        return True
+    for i, block in enumerate(blocks[:_MAX_SPLIT_TITLE_BLOCKS]):
         if block.get("heading"):
             return True
         if block.get("type") == "box":
@@ -1406,6 +1410,52 @@ def _heading_near_start(blocks, title=None):
                 ):
                     return True
     return False
+
+
+def _all_bold(block):
+    """Whether all of `block`'s words are bold: its own style, or one bold
+    run over them."""
+    if (block.get("block_style") or {}).get("bold"):
+        return True
+    text = block["text"]
+    words = len(text.strip())
+    lead = len(text) - len(text.lstrip())
+    return any(
+        "bold" in flags and s <= lead and s + n >= lead + words
+        for s, n, flags in block.get("spans") or ()
+    )
+
+
+def _set_as_title(blocks, by_size=True):
+    """Whether a section's first block is a paragraph set as its title: bold
+    where most of the section's other text isn't, or at least 5% larger than
+    most of it.
+    Magazines set article titles so, not as headings, and Kindle Previewer
+    4.0.6 prints no label over them (Linux Voice, #856). With no other text
+    to compare it with, it isn't one; nor is a picture, which keeps the
+    label as #492 left it (the user's choice on #856). A box or a table
+    first has no paragraph style of its own, so it isn't one either.
+    Without `by_size` only bold counts: a page kfxgen prints at one size of
+    its own (a copyright page) shows no larger first line (QA on #864)."""
+    first = blocks[0] if blocks else None
+    if first is None or not IMG_TOKEN_RE.sub("", first["text"]).strip():
+        return False
+    sizes, bold = collections.Counter(), collections.Counter()
+    # A box's paragraphs count; a table's text, which has no style, doesn't.
+    for b in _unboxed(blocks[1:]):
+        if b.get("type") in (None, "text"):
+            n = len(IMG_TOKEN_RE.sub("", b["text"]).strip())
+            sizes[(b.get("block_style") or {}).get("font_size")] += n
+            bold[_all_bold(b)] += n
+    if not sum(sizes.values()):
+        return False
+    main = max(sizes, key=sizes.get)
+    size = (first.get("block_style") or {}).get("font_size")
+    # 5% at least: a rounding difference isn't a title (the user's choice).
+    # Rounded as the resolver rounds sizes, so exactly 5% counts (QA's nit).
+    if by_size and size and main and size >= round(main * 1.05, 3):
+        return True
+    return _all_bold(first) and not max(bold, key=bold.get)
 
 
 def _ruby_heading_title(blocks, title):
@@ -6885,7 +6935,11 @@ class NativeKFXGenerator:
             heading_near_start = (
                 not toc_links
                 and title_spans is None
-                and _heading_near_start(chapter.get("blocks"), title)
+                and _heading_near_start(
+                    chapter.get("blocks"),
+                    title,
+                    by_size=chapter.get("font_size", 1.0) == 1.0,
+                )
             )
             # A label spelling out the book's first blocks, a heading split
             # over them: they print as they are, each its own entry, and
