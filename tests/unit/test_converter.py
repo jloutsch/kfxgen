@@ -4503,6 +4503,21 @@ class TestATailFileListedOnlyByItsNotesIsListed:
         notes = self._book("A note on the text.")[-1]
         assert notes.get("_omit_from_toc") is True
 
+    def test_with_its_heading_after_a_line_of_text_it_stays_unlisted(self):
+        # QA's probe S3: only a heading opening the file names it.
+        notes = _spine_item(
+            "notes.xhtml", [("A note on the text.", []), ("Notes", []), ("1. N.", ["n1"])]
+        )
+        notes["blocks"][1]["heading"] = True
+        notes["note_ids"] = {"n1"}
+        spine = [_spine_item("ch.xhtml", [("Chapter", ["c"])]), notes]
+        toc = [
+            {"title": "Chapter", "href": "ch.xhtml#c"},
+            {"title": "1", "href": "notes.xhtml#n1"},
+        ]
+        chapters = _assemble_chapters_by_coordinate(spine, toc, _silent_log())
+        assert chapters[-1].get("_omit_from_toc") is True
+
     def test_with_no_entry_naming_it_it_stays_unlisted(self):
         notes = _spine_item("notes.xhtml", [("Notes", []), ("1. Note.", [])])
         notes["blocks"][0]["heading"] = True
