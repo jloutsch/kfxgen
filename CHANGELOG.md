@@ -1,5 +1,36 @@
 # Changelog
 
+## 5.26.0 — Equations, pictures, tables, code, contents labels, calibre 9.21.0
+
+Eight fixes and three dependency updates since 5.25.0, most of them found by converting textbooks and magazines (#249). Each fix was reviewed and tested through real calibre; the ones that change what a book shows were compared with Kindle Previewer's output for the same book.
+- Seven were checked on a Kindle Paperwhite (5.19.2).
+- One was not checked on a Kindle or against Previewer: #865, which changes only which label a notes section gets in the contents.
+
+### What readers will notice
+
+**Equations and pictures**
+- SVG equations sized in `ex` are drawn at that size. Before, each filled the page (#844, #847).
+- A picture given only a height is sized by its shape, as Previewer sizes it. Before, it came out full width (#848, #849).
+- A picture floated by a wrapper further up the page is floated, as in Euclid's diagrams (#845, #854).
+- A `display: block` span holding a picture splits its paragraph around the picture, as Previewer splits it (#851, #853).
+
+**Tables, code and borders**
+- A table's `border-collapse` and cell spacing are written, as Previewer writes them (#850, #852).
+- Code lines set as full-width inline blocks are written as boxes, as Previewer writes them, instead of running together into one paragraph (#855); a border on words inside a sentence is drawn around those words (#859, both #858).
+
+**Contents**
+- A chapter that opens with a bold or larger title paragraph no longer gets kfxgen's contents label printed above the book's own title (#856, #864).
+- With calibre 9.21.0, a notes section at the end of a book with no contents list of its own is listed in the Kindle contents again (#860, #865). calibre 9.21.0 now lists a heading that is just "Chapter" as a chapter, which left the notes file where kfxgen keeps unlisted back matter. The section takes the book's own label when the book's contents list nests the notes under one entry ("Endnotes"), else its heading ("Notes").
+
+### Under the hood
+- fonttools 4.69.1 (#837, #843), lxml 6.2.1 (#835); pytest 9.2.0 for the tests (#836).
+
+### Known differences from Previewer
+- **A space after a floated first letter** is kept; Previewer drops it ("Iwas"). The Paperwhite shows no difference, so #857 was closed with no change.
+- **A notes file in the middle of a book** that the contents names only at its notes still joins the chapter before it (#865).
+- **A CSS background icon on an empty floated span** isn't drawn (#846), and **side-by-side inline boxes** stay separate paragraphs (#785). Both are open.
+- Each PR lists its smaller differences under "Not covered".
+
 ## 5.25.0 — Fonts with calibre 9.20.0, lists, pictures, vertical books, cookbooks
 
 Twenty-eight changes since 5.24.0. Each was reviewed and tested through real calibre; the ones that change what a book shows were compared with Kindle Previewer 4.0.3's output for the same book.
