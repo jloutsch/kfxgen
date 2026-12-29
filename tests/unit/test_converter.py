@@ -4499,6 +4499,25 @@ class TestATailFileListedOnlyByItsNotesIsListed:
         assert notes["_omit_title_heading"] is True
         assert notes["_from_spine"] is True
 
+    def test_in_the_books_own_toc_it_takes_that_label(self):
+        # The user's choice (#860): the book's contents list names it.
+        notes = _spine_item("notes.xhtml", [("Notes", []), ("1. N.", ["n1"])])
+        notes["blocks"][0]["heading"] = True
+        notes["note_ids"] = {"n1"}
+        spine = [_spine_item("ch.xhtml", [("Chapter", ["c"])]), notes]
+        toc = [
+            {"title": "Chapter", "href": "ch.xhtml#c"},
+            {"title": "Endnotes", "href": "notes.xhtml#n1"},
+            {"title": "1", "href": "notes.xhtml#n1", "level": 1},
+        ]
+        notes = _assemble_chapters_by_coordinate(
+            spine, toc, _silent_log(), book_toc=True
+        )[-1]
+        assert notes["title"] == "Endnotes"
+        assert not notes.get("_omit_from_toc")
+        # The page's own "Notes" prints, not the label above it.
+        assert notes["_omit_title_heading"] is True
+
     def test_with_no_heading_it_stays_unlisted(self):
         notes = self._book("A note on the text.")[-1]
         assert notes.get("_omit_from_toc") is True

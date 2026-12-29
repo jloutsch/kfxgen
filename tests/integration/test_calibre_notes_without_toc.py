@@ -113,7 +113,7 @@ def _build(path, notes_html, ncx):
         z.writestr("ch.xhtml", _page("Chapter", _CHAPTER_HTML))
         z.writestr("notes.xhtml", _page("Notes", notes_html))
         if ncx:
-            z.writestr("toc.ncx", _NCX)
+            z.writestr("toc.ncx", ncx if isinstance(ncx, str) else _NCX)
 
 
 def _texts(kfx):
@@ -199,3 +199,22 @@ def test_the_toc_names_the_books_own_chapters(book):
     kfx, where = book
     labels = _toc_labels(kfx)
     assert {"Chapter", "Notes"} <= set(labels), f"{where}: TOC is {labels}"
+
+
+def test_a_notes_file_the_books_toc_names_at_a_note_keeps_its_label(calibre):  # noqa: F811
+    """The book's own NCX names the notes file only at its first note, under
+    "Endnotes", over a page headed "Notes". The file is past the last entry
+    kept; it is listed by the book's label, the user's choice (#860)."""
+    tmp, _env, version = calibre
+    ncx = _NCX.replace(
+        '<content src="notes.xhtml"/>', '<content src="notes.xhtml#n1"/>'
+    )
+    ncx = ncx.replace("<navLabel><text>Notes</text>", "<navLabel><text>Endnotes</text>")
+    assert ncx.count("Endnotes") == 1 and ncx.count("notes.xhtml#n1") == 1
+    epub, kfx = tmp / "notes-endnotes.epub", tmp / "notes-endnotes.kfx"
+    _build(epub, LAYOUTS["aside"], ncx)
+    _ebook_convert(calibre, epub, kfx, native=True)
+    labels = _toc_labels(kfx)
+    assert "Endnotes" in labels and "Notes" not in labels, (
+        f"calibre {version}: {labels}"
+    )
