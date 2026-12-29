@@ -20,7 +20,9 @@ titled by the heading it opens with (#304). Before, it was titled
 
 It needs calibre installed, so it is `slow` (run with `pytest -m slow`) and
 skips when `ebook-convert` is not found. CI has no calibre, so this is
-local-only. Last run against calibre 9.15.0, where every case passes.
+local-only. Last run against calibre 9.21.0, where every case passes: there
+a lone "Chapter" heading becomes a TOC entry, so the notes file is listed
+only by its notes' links (#860).
 """
 
 import re
@@ -111,7 +113,7 @@ def _build(path, notes_html, ncx):
         z.writestr("ch.xhtml", _page("Chapter", _CHAPTER_HTML))
         z.writestr("notes.xhtml", _page("Notes", notes_html))
         if ncx:
-            z.writestr("toc.ncx", _NCX)
+            z.writestr("toc.ncx", ncx if isinstance(ncx, str) else _NCX)
 
 
 def _texts(kfx):
@@ -197,3 +199,40 @@ def test_the_toc_names_the_books_own_chapters(book):
     kfx, where = book
     labels = _toc_labels(kfx)
     assert {"Chapter", "Notes"} <= set(labels), f"{where}: TOC is {labels}"
+
+
+_ENDNOTES_CHILD = (
+    '<navPoint id="p3" playOrder="3"><navLabel><text>Note 2</text></navLabel>'
+    '<content src="notes.xhtml#n2"/></navPoint>'
+)
+
+
+@pytest.mark.parametrize(
+    ("nested", "shown", "not_shown"),
+    [(True, "Endnotes", "Notes"), (False, "Notes", "Endnotes")],
+    ids=["parent-entry", "flat-entry"],
+)
+def test_a_notes_file_the_books_toc_names_at_a_note(
+    calibre,  # noqa: F811
+    nested,
+    shown,
+    not_shown,
+):
+    """The book's own NCX names the notes file only at its first note, under
+    "Endnotes", over a page headed "Notes"; the file is past the last entry
+    kept. With an entry nested under it, "Endnotes" names the section and is
+    the label; alone, it may name only the note, and the heading is (#860,
+    the user's rule)."""
+    tmp, _env, version = calibre
+    ncx = _NCX.replace(
+        '<content src="notes.xhtml"/>',
+        '<content src="notes.xhtml#n1"/>' + (_ENDNOTES_CHILD if nested else ""),
+    )
+    ncx = ncx.replace("<navLabel><text>Notes</text>", "<navLabel><text>Endnotes</text>")
+    assert ncx.count("Endnotes") == 1 and ncx.count("notes.xhtml#n1") == 1
+    epub = tmp / f"notes-endnotes-{nested}.epub"
+    kfx = tmp / f"notes-endnotes-{nested}.kfx"
+    _build(epub, LAYOUTS["aside"], ncx)
+    _ebook_convert(calibre, epub, kfx, native=True)
+    labels = _toc_labels(kfx)
+    assert shown in labels and not_shown not in labels, f"calibre {version}: {labels}"

@@ -9140,20 +9140,45 @@ def _assemble_chapters_by_coordinate(
             file_offset[si] + len(spine_blocks[si]),
         )
         if ch:
-            # Same rule as the head above, and the reason the filename title
-            # is tolerable: these spine items sit past the last TOC coordinate,
-            # so the source never listed them. Reviewing real books, what lands
-            # here is back matter the publisher deliberately left out of its
-            # own TOC — a note to the reader, a "stay in touch" page, an image
-            # wrapper. One corpus book was 835 of 994 nav entries this way,
-            # each an 85-character filename (#143).
-            ch["_omit_from_toc"] = True
-            # The filename title is ours, not the book's: never print it as
-            # the page's heading either, as for the head above (#133, #275).
-            ch["_omit_title_heading"] = True
+            _place_tail_file(ch, item, toc_entries)
             chapters.append(ch)
 
     return chapters
+
+
+def _place_tail_file(ch, item, toc_entries):
+    """Same rule as the head above, and the reason the filename title is
+    tolerable: these spine items sit past the last TOC coordinate, so the
+    source never listed them. Reviewing real books, what lands here is back
+    matter the publisher deliberately left out of its own TOC — a note to the
+    reader, a "stay in touch" page, an image wrapper. One corpus book was 835
+    of 994 nav entries this way, each an 85-character filename (#143). The
+    filename title is ours, not the book's: never print it as the page's
+    heading either, as for the head above (#133, #275).
+
+    An entry naming the file, which can only be one skipped as a footnote,
+    did list it: calibre's own TOC lists a notes file only by its notes'
+    links. One opening with a heading is listed (#860), as the user chose:
+    by the first such entry's label when entries are nested under it
+    ("Endnotes" over "Note 2"), as the book's contents list shows it; else by
+    its heading, as an entry naming one note is that note's ("Note 1", "1").
+    calibre adds its link entries at the top level, so they take the heading,
+    and so does a single "Endnotes" entry at the first note, which the user
+    accepted."""
+    norm = _normalize_href(item["href"])
+    named = [i for i, e in enumerate(toc_entries) if _normalize_href(e["href"]) == norm]
+    if not (ch["blocks"][0].get("heading") and named):
+        ch["_omit_from_toc"] = True
+        ch["_omit_title_heading"] = True
+        return
+    first = toc_entries[named[0]]
+    after = toc_entries[named[0] + 1 : named[0] + 2]
+    if after and after[0].get("level", 0) > first.get("level", 0):
+        ch["title"] = first["title"]
+        # The page's own heading prints, as for any entry over a heading.
+        ch["_omit_title_heading"] = True
+    else:
+        _retitle_from_heading(ch)
 
 
 def extract_chapters_from_oeb(
@@ -9371,7 +9396,10 @@ def extract_chapters_from_oeb(
 
     if toc_entries:
         chapters = _assemble_chapters_by_coordinate(
-            spine_items_ordered, toc_entries, log, cover_href=cover_href
+            spine_items_ordered,
+            toc_entries,
+            log,
+            cover_href=cover_href,
         )
         if chapters:
             log.info(f"Assembled {len(chapters)} chapters from TOC coordinates")

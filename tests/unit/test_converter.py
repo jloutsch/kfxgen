@@ -4474,6 +4474,107 @@ class TestUntocedChaptersAreNotListed:
         assert not any(c.get("_omit_from_toc") for c in chapters)
 
 
+class TestATailFileListedOnlyByItsNotesIsListed:
+    """#860: with no NCX, calibre 9.21.0 lists a lone "Chapter" heading as a
+    chapter and the notes file only by its notes' links. Those entries are
+    skipped as footnotes (#225), which left the notes file past the last
+    entry, as back matter the book never listed (#143), and out of the TOC."""
+
+    def _book(self, first, note_ids=("n1",)):
+        notes = _spine_item("notes.xhtml", [(first, []), ("1. Note 1 text.", ["n1"])])
+        notes["blocks"][0]["heading"] = first == "Notes"
+        notes["note_ids"] = set(note_ids)
+        spine = [_spine_item("ch.xhtml", [("Chapter", ["c"]), ("Claim 1.", [])]), notes]
+        toc = [
+            {"title": "Chapter", "href": "ch.xhtml#c"},
+            {"title": "1", "href": "notes.xhtml#n1"},
+        ]
+        return _assemble_chapters_by_coordinate(spine, toc, _silent_log())
+
+    def test_it_is_named_by_its_heading_and_listed(self):
+        notes = self._book("Notes")[-1]
+        assert notes["title"] == "Notes"
+        assert not notes.get("_omit_from_toc")
+        # The heading is the file's own, and prints once, from its block.
+        assert notes["_omit_title_heading"] is True
+        assert notes["_from_spine"] is True
+
+    def _own_toc(self, *entries):
+        """The notes file past a chapter, under the book's own TOC: `entries`
+        are (label, note id, level) after the chapter's."""
+        notes = _spine_item(
+            "notes.xhtml", [("Notes", []), ("1. N.", ["n1"]), ("2. N.", ["n2"])]
+        )
+        notes["blocks"][0]["heading"] = True
+        notes["note_ids"] = {"n1", "n2"}
+        spine = [_spine_item("ch.xhtml", [("Chapter", ["c"])]), notes]
+        toc = [{"title": "Chapter", "href": "ch.xhtml#c"}] + [
+            {"title": t, "href": f"notes.xhtml#{n}", "level": lv}
+            for t, n, lv in entries
+        ]
+        return _assemble_chapters_by_coordinate(spine, toc, _silent_log())[-1]
+
+    def test_in_the_books_own_toc_a_parent_entry_gives_its_label(self):
+        # The user's choice (#860, QA's T7): "Endnotes" over "Note 2".
+        notes = self._own_toc(("Endnotes", "n1", 0), ("Note 2", "n2", 1))
+        assert notes["title"] == "Endnotes"
+        assert not notes.get("_omit_from_toc")
+        # The page's own "Notes" prints, not the label above it.
+        assert notes["_omit_title_heading"] is True
+
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            # One entry per note: "Note 1" names a note, not the page (T1).
+            (("Note 1", "n1", 0), ("Note 2", "n2", 0)),
+            # A lone child entry (T9).
+            (("1", "n1", 1),),
+            # A single flat "Endnotes" entry: the user accepted "Notes" (T13).
+            (("Endnotes", "n1", 0),),
+            # A child entry first: the entry after it is shallower.
+            (("Note 1", "n1", 1), ("Note 2", "n2", 0)),
+        ],
+        ids=["per-note", "lone-child", "flat-endnotes", "child-first"],
+    )
+    def test_in_the_books_own_toc_any_other_entry_gives_the_heading(self, entries):
+        notes = self._own_toc(*entries)
+        assert notes["title"] == "Notes"
+        assert not notes.get("_omit_from_toc")
+
+    def test_with_no_heading_it_stays_unlisted(self):
+        notes = self._book("A note on the text.")[-1]
+        assert notes.get("_omit_from_toc") is True
+
+    def test_with_its_heading_after_a_line_of_text_it_stays_unlisted(self):
+        # QA's probe S3: only a heading opening the file names it.
+        notes = _spine_item(
+            "notes.xhtml",
+            [("A note on the text.", []), ("Notes", []), ("1. N.", ["n1"])],
+        )
+        notes["blocks"][1]["heading"] = True
+        notes["note_ids"] = {"n1"}
+        spine = [_spine_item("ch.xhtml", [("Chapter", ["c"])]), notes]
+        toc = [
+            {"title": "Chapter", "href": "ch.xhtml#c"},
+            {"title": "1", "href": "notes.xhtml#n1"},
+        ]
+        chapters = _assemble_chapters_by_coordinate(spine, toc, _silent_log())
+        assert chapters[-1].get("_omit_from_toc") is True
+
+    def test_with_no_entry_naming_it_it_stays_unlisted(self):
+        notes = _spine_item("notes.xhtml", [("Notes", []), ("1. Note.", [])])
+        notes["blocks"][0]["heading"] = True
+        spine = [_spine_item("ch.xhtml", [("Chapter", ["c"])]), notes]
+        toc = [{"title": "Chapter", "href": "ch.xhtml#c"}]
+        chapters = _assemble_chapters_by_coordinate(spine, toc, _silent_log())
+        assert chapters[-1].get("_omit_from_toc") is True
+
+    def test_an_entry_not_naming_a_note_leaves_it_unlisted(self):
+        # The entry lands past the notes, so the file isn't a tail orphan.
+        chapters = self._book("Notes", note_ids=())
+        assert [c["title"] for c in chapters] == ["Chapter", "1"]
+
+
 class TestImageHrefsResolveAgainstTheirDocument:
     """`<img src>` must be resolved the way `<a href>` already is.
 
