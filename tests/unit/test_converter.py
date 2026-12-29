@@ -4499,24 +4499,47 @@ class TestATailFileListedOnlyByItsNotesIsListed:
         assert notes["_omit_title_heading"] is True
         assert notes["_from_spine"] is True
 
-    def test_in_the_books_own_toc_it_takes_that_label(self):
-        # The user's choice (#860): the book's contents list names it.
-        notes = _spine_item("notes.xhtml", [("Notes", []), ("1. N.", ["n1"])])
+    def _own_toc(self, *entries):
+        """The notes file past a chapter, under the book's own TOC: `entries`
+        are (label, note id, level) after the chapter's."""
+        notes = _spine_item(
+            "notes.xhtml", [("Notes", []), ("1. N.", ["n1"]), ("2. N.", ["n2"])]
+        )
         notes["blocks"][0]["heading"] = True
-        notes["note_ids"] = {"n1"}
+        notes["note_ids"] = {"n1", "n2"}
         spine = [_spine_item("ch.xhtml", [("Chapter", ["c"])]), notes]
-        toc = [
-            {"title": "Chapter", "href": "ch.xhtml#c"},
-            {"title": "Endnotes", "href": "notes.xhtml#n1"},
-            {"title": "1", "href": "notes.xhtml#n1", "level": 1},
+        toc = [{"title": "Chapter", "href": "ch.xhtml#c"}] + [
+            {"title": t, "href": f"notes.xhtml#{n}", "level": lv}
+            for t, n, lv in entries
         ]
-        notes = _assemble_chapters_by_coordinate(
-            spine, toc, _silent_log(), book_toc=True
-        )[-1]
+        return _assemble_chapters_by_coordinate(spine, toc, _silent_log())[-1]
+
+    def test_in_the_books_own_toc_a_parent_entry_gives_its_label(self):
+        # The user's choice (#860, QA's T7): "Endnotes" over "Note 2".
+        notes = self._own_toc(("Endnotes", "n1", 0), ("Note 2", "n2", 1))
         assert notes["title"] == "Endnotes"
         assert not notes.get("_omit_from_toc")
         # The page's own "Notes" prints, not the label above it.
         assert notes["_omit_title_heading"] is True
+
+    @pytest.mark.parametrize(
+        "entries",
+        [
+            # One entry per note: "Note 1" names a note, not the page (T1).
+            (("Note 1", "n1", 0), ("Note 2", "n2", 0)),
+            # A lone child entry (T9).
+            (("1", "n1", 1),),
+            # A single flat "Endnotes" entry: the user accepted "Notes" (T13).
+            (("Endnotes", "n1", 0),),
+            # A child entry first: the entry after it is shallower.
+            (("Note 1", "n1", 1), ("Note 2", "n2", 0)),
+        ],
+        ids=["per-note", "lone-child", "flat-endnotes", "child-first"],
+    )
+    def test_in_the_books_own_toc_any_other_entry_gives_the_heading(self, entries):
+        notes = self._own_toc(*entries)
+        assert notes["title"] == "Notes"
+        assert not notes.get("_omit_from_toc")
 
     def test_with_no_heading_it_stays_unlisted(self):
         notes = self._book("A note on the text.")[-1]

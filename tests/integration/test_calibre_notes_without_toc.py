@@ -201,20 +201,38 @@ def test_the_toc_names_the_books_own_chapters(book):
     assert {"Chapter", "Notes"} <= set(labels), f"{where}: TOC is {labels}"
 
 
-def test_a_notes_file_the_books_toc_names_at_a_note_keeps_its_label(calibre):  # noqa: F811
+_ENDNOTES_CHILD = (
+    '<navPoint id="p3" playOrder="3"><navLabel><text>Note 2</text></navLabel>'
+    '<content src="notes.xhtml#n2"/></navPoint>'
+)
+
+
+@pytest.mark.parametrize(
+    ("nested", "shown", "not_shown"),
+    [(True, "Endnotes", "Notes"), (False, "Notes", "Endnotes")],
+    ids=["parent-entry", "flat-entry"],
+)
+def test_a_notes_file_the_books_toc_names_at_a_note(
+    calibre,  # noqa: F811
+    nested,
+    shown,
+    not_shown,
+):
     """The book's own NCX names the notes file only at its first note, under
-    "Endnotes", over a page headed "Notes". The file is past the last entry
-    kept; it is listed by the book's label, the user's choice (#860)."""
+    "Endnotes", over a page headed "Notes"; the file is past the last entry
+    kept. With an entry nested under it, "Endnotes" names the section and is
+    the label; alone, it may name only the note, and the heading is (#860,
+    the user's rule)."""
     tmp, _env, version = calibre
     ncx = _NCX.replace(
-        '<content src="notes.xhtml"/>', '<content src="notes.xhtml#n1"/>'
+        '<content src="notes.xhtml"/>',
+        '<content src="notes.xhtml#n1"/>' + (_ENDNOTES_CHILD if nested else ""),
     )
     ncx = ncx.replace("<navLabel><text>Notes</text>", "<navLabel><text>Endnotes</text>")
     assert ncx.count("Endnotes") == 1 and ncx.count("notes.xhtml#n1") == 1
-    epub, kfx = tmp / "notes-endnotes.epub", tmp / "notes-endnotes.kfx"
+    epub = tmp / f"notes-endnotes-{nested}.epub"
+    kfx = tmp / f"notes-endnotes-{nested}.kfx"
     _build(epub, LAYOUTS["aside"], ncx)
     _ebook_convert(calibre, epub, kfx, native=True)
     labels = _toc_labels(kfx)
-    assert "Endnotes" in labels and "Notes" not in labels, (
-        f"calibre {version}: {labels}"
-    )
+    assert shown in labels and not_shown not in labels, f"calibre {version}: {labels}"

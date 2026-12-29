@@ -8798,16 +8798,14 @@ def _section_heads(coords, flat, spine_items, nav_flat, file_offset):
 
 
 def _assemble_chapters_by_coordinate(
-    spine_items_ordered, toc_entries, log, cover_href=None, book_toc=False
+    spine_items_ordered, toc_entries, log, cover_href=None
 ):
     """Resolve each TOC entry to a (spine_index, block_index) coordinate and
     slice content between consecutive coordinates into chapters. Returns None
     when no TOC entry resolves to a spine item (caller falls back).
 
     `cover_href` names the cover image, so that a page showing nothing but
-    the cover — which the cover chapter already shows — is not repeated.
-    `book_toc` is True when the TOC is the book's own, not one calibre built
-    (#860)."""
+    the cover — which the cover chapter already shows — is not repeated."""
     spine_blocks = [s.get("blocks") or [] for s in spine_items_ordered]
     spine_anchor = [_anchor_block_index(b) for b in spine_blocks]
     spine_order = [_normalize_href(s["href"]) for s in spine_items_ordered]
@@ -9142,13 +9140,13 @@ def _assemble_chapters_by_coordinate(
             file_offset[si] + len(spine_blocks[si]),
         )
         if ch:
-            _place_tail_file(ch, item, toc_entries, book_toc)
+            _place_tail_file(ch, item, toc_entries)
             chapters.append(ch)
 
     return chapters
 
 
-def _place_tail_file(ch, item, toc_entries, book_toc):
+def _place_tail_file(ch, item, toc_entries):
     """Same rule as the head above, and the reason the filename title is
     tolerable: these spine items sit past the last TOC coordinate, so the
     source never listed them. Reviewing real books, what lands here is back
@@ -9160,17 +9158,23 @@ def _place_tail_file(ch, item, toc_entries, book_toc):
 
     An entry naming the file, which can only be one skipped as a footnote,
     did list it: calibre's own TOC lists a notes file only by its notes'
-    links. One opening with a heading is listed (#860): by the label of the
-    first entry naming it when the TOC is the book's own, as the book's
-    contents list shows it ("Endnotes" over a page headed "Notes": the user's
-    choice), else by its heading, since calibre's labels are note numbers."""
+    links. One opening with a heading is listed (#860), as the user chose:
+    by the first such entry's label when entries are nested under it
+    ("Endnotes" over "Note 2"), as the book's contents list shows it; else by
+    its heading, as an entry naming one note is that note's ("Note 1", "1").
+    calibre adds its link entries at the top level, so they take the heading,
+    and so does a single "Endnotes" entry at the first note, which the user
+    accepted."""
     norm = _normalize_href(item["href"])
-    named = [e for e in toc_entries if _normalize_href(e["href"]) == norm]
+    named = [i for i, e in enumerate(toc_entries) if _normalize_href(e["href"]) == norm]
     if not (ch["blocks"][0].get("heading") and named):
         ch["_omit_from_toc"] = True
         ch["_omit_title_heading"] = True
-    elif book_toc:
-        ch["title"] = named[0]["title"]
+        return
+    first = toc_entries[named[0]]
+    after = toc_entries[named[0] + 1 : named[0] + 2]
+    if after and after[0].get("level", 0) > first.get("level", 0):
+        ch["title"] = first["title"]
         # The page's own heading prints, as for any entry over a heading.
         ch["_omit_title_heading"] = True
     else:
@@ -9396,7 +9400,6 @@ def extract_chapters_from_oeb(
             toc_entries,
             log,
             cover_href=cover_href,
-            book_toc=not getattr(oeb_book, "auto_generated_toc", False),
         )
         if chapters:
             log.info(f"Assembled {len(chapters)} chapters from TOC coordinates")
