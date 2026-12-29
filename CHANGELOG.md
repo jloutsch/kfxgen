@@ -4,7 +4,7 @@
 
 Eight fixes and three dependency updates since 5.25.0, most of them found by converting textbooks and magazines (#249). Each fix was reviewed and tested through real calibre; the ones that change what a book shows were compared with Kindle Previewer's output for the same book.
 - Seven were checked on a Kindle Paperwhite (5.19.2).
-- One was not checked on a Kindle: #865, which changes only which label a notes section gets in the contents.
+- One was not checked on a Kindle or against Previewer: #865, which changes only which label a notes section gets in the contents.
 
 ### What readers will notice
 
