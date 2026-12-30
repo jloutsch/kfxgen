@@ -63,6 +63,12 @@ def test_a_font_size_that_multiplies_past_the_cap_inherits():
     assert _conv._css_size_px("10000000em", 16.0, lambda: 16.0) == 1.6e8
 
 
+@pytest.mark.parametrize("value", ["0px", "0em", "0%", "-2px"])
+def test_a_font_size_of_zero_or_less_inherits(value):
+    # Else a 150% child of a 0px parent is 0px, not 24 (QA, PR #868).
+    assert _conv._css_size_px(value, 16.0, lambda: 16.0) == 16.0
+
+
 class _Stylizer:
     def __init__(self, styles):
         self._styles = styles
