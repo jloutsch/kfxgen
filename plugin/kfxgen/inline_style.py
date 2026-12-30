@@ -101,15 +101,21 @@ _LENGTH_RE = re.compile(
 )
 
 
+#: The largest CSS number read (#867): far past any page, as the picture
+#: size limit (#797). A finite 1e308 overflowed once kfxgen multiplied it.
+MAX_NUMBER = 1e9
+
+
 def number(text):
     """`text` as a finite float, or None. Patterns such as `[\\d.]+` let
     through "1.2.3" and ".", and 400 digits read as infinity: each raised,
-    or wrote "inf", and a value that raised dropped its chapter (#792)."""
+    or wrote "inf", and a value that raised dropped its chapter (#792).
+    A number past `MAX_NUMBER` either way is None too (#867)."""
     try:
         n = float(text)
     except (TypeError, ValueError):
         return None
-    return n if math.isfinite(n) else None
+    return n if math.isfinite(n) and abs(n) <= MAX_NUMBER else None
 
 
 #: Units read as one kfxgen writes, as Kindle Previewer 4.0.3 reads them
