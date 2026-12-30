@@ -145,3 +145,19 @@ def test_the_last_check_keeps_a_book_with_none(caplog):
         _gen._drop_unwritable_numbers([IonAnnotation([IS("$157")], style)])
     assert "left out" not in caplog.text
     assert list(style) == [IS("$48"), IS("$42")]
+
+
+@pytest.mark.parametrize("key, dropped", [("font_size", 1), ("line_height", 2)])
+def test_the_generator_writes_a_book_past_any_reader(tmp_path, caplog, key, dropped):
+    # A value no reader caught: the last check leaves it out of the book.
+    out = tmp_path / "b.kfx"
+    block = {"text": "N1 words", "spans": [], "block_style": {key: float("inf")}}
+    with caplog.at_level("WARNING", logger=_gen.__name__):
+        _gen.NativeKFXGenerator().generate_full_book(
+            "T",
+            "A",
+            [{"title": "C", "text": "x", "blocks": [block]}],
+            output_path=str(out),
+        )
+    assert out.exists()
+    assert f"left out {dropped} infinite or NaN numbers" in caplog.text

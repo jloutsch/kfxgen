@@ -110,12 +110,13 @@ def number(text):
     """`text` as a finite float, or None. Patterns such as `[\\d.]+` let
     through "1.2.3" and ".", and 400 digits read as infinity: each raised,
     or wrote "inf", and a value that raised dropped its chapter (#792).
-    A number past `MAX_NUMBER` either way is None too (#867)."""
+    A number past `MAX_NUMBER` either way is None too (#867), and so are
+    infinity and NaN, which compare false."""
     try:
         n = float(text)
     except (TypeError, ValueError):
         return None
-    return n if math.isfinite(n) and abs(n) <= MAX_NUMBER else None
+    return n if abs(n) <= MAX_NUMBER else None
 
 
 #: Units read as one kfxgen writes, as Kindle Previewer 4.0.3 reads them
