@@ -152,6 +152,44 @@ def _symbols_used(fragments):
     return used
 
 
+def _unwritable(value):
+    """Whether `value` is an infinite or NaN decimal, or a length struct
+    ($307 + $306) holding one: Ion can't write either."""
+    if isinstance(value, IonStruct):
+        value = value.get(IS("$307"))
+    return isinstance(value, IonDecimal) and not value.is_finite()
+
+
+def _drop_unwritable_numbers(fragments):
+    """Remove each struct entry whose number Ion can't write, log how many,
+    and return `fragments`. One raised in the writer and failed the whole book
+    (#867); the CSS readers cap numbers first, so this only catches what gets
+    past them.
+    shortcut: a bare one in a list is left, as dropping it would move the
+    items after it; none has been seen."""
+    dropped = 0
+
+    def walk(value):
+        nonlocal dropped
+        if isinstance(value, IonAnnotation):
+            walk(value.value)
+        elif isinstance(value, IonStruct):
+            for key in [k for k, item in value.items() if _unwritable(item)]:
+                del value[key]
+                dropped += 1
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    for fragment in fragments:
+        walk(fragment)
+    if dropped:
+        _log.warning("kfxgen: left out %d infinite or NaN numbers (#867)", dropped)
+    return fragments
+
+
 #: The digits of Kindle Previewer's short ids: 0-9 and A-Z without I, L, O, Q.
 _ID_DIGITS = "0123456789ABCDEFGHJKMNPRSTUVWXYZ"
 
@@ -5656,8 +5694,11 @@ class NativeKFXGenerator:
 
         # 16. Build $ion_symbol_table fragment (REQUIRED for Kindle)
         # Must be added last so all symbols used by other fragments are registered
-        # Only the symbols a fragment uses, as Previewer lists them (#456).
-        self.symtab = self.symtab.keeping(_symbols_used(self.fragments))
+        # Only the symbols a fragment uses, as Previewer lists them (#456),
+        # once each number Ion can't write is out (#867).
+        self.symtab = self.symtab.keeping(
+            _symbols_used(_drop_unwritable_numbers(self.fragments))
+        )
         # `$538`'s max_id: one past the highest short id, as Previewer
         # writes it (#456); it was the constant 15000.
         local = self.symtab.symbols[self.symtab.local_min_id - 1 :]

@@ -645,12 +645,12 @@ def _line_height_factor(stylizer, elem, cache):
             continue
         if value == "normal":
             return 1.2
-        try:
-            return round(float(value), 4)
-        except ValueError:
-            pass
+        factor = _number(value)
+        if factor is not None:
+            return round(factor, 4)
+        # Past MAX_NUMBER, a unitless number or "inf" matches nothing here (#867).
         m = _FONT_SIZE_RE.match(value.replace(" ", ""))
-        if not m or not own:
+        if not m or not own or _number(m.group(1)) is None:
             return None
         px = _css_size_px(
             value,
@@ -680,20 +680,24 @@ def _css_size_px(value, inherited, root_px):
     if value == "larger":
         return inherited * 1.2
     m = _FONT_SIZE_RE.match(value.replace(" ", ""))
-    if not m or float(m.group(1)) <= 0:
+    n = _number(m.group(1)) if m else None
+    if n is None or n <= 0:
         return inherited
-    n, unit = float(m.group(1)), m.group(2)
+    unit = m.group(2)
     if unit == "em":
-        return n * inherited
-    if unit in ("ex", "ch"):
-        return n * inherited / 2
-    if unit == "%":
-        return n * inherited / 100
-    if unit == "rem":
-        return n * root_px()
-    if unit in _FONT_UNIT_PX:
-        return n * _FONT_UNIT_PX[unit]
-    return inherited
+        size = n * inherited
+    elif unit in ("ex", "ch"):
+        size = n * inherited / 2
+    elif unit == "%":
+        size = n * inherited / 100
+    elif unit == "rem":
+        size = n * root_px()
+    elif unit in _FONT_UNIT_PX:
+        size = n * _FONT_UNIT_PX[unit]
+    else:
+        return inherited
+    # Nested sizes multiply: one past MAX_NUMBER px overflowed later (#867).
+    return inherited if _number(size) is None else size
 
 
 def _q_css(stylizer, q):
@@ -4096,17 +4100,19 @@ def _table_spacing(table, css):
     # attribute wins over that, not over the book's own (P850, QA on #852).
     ua = declared == "2px" and not table.get(_OWN_SPACING)
     if m and (declared is None or ua):
-        return ((int(m.group(1)) * 0.45, "$318"),) * 2
+        n = _number(m.group(1))  # None past MAX_NUMBER (#867)
+        return None if n is None else ((n * 0.45, "$318"),) * 2
     if declared is None:
         return None
     out = []
     for part in str(declared).split():
         m = re.fullmatch(r"(\d+(?:\.\d+)?|\.\d+)([a-z]*)", part.lower())
-        unit = m and (m.group(2) or ("px" if float(m.group(1)) == 0 else None))
+        n = _number(m.group(1)) if m else None  # None past MAX_NUMBER (#867)
+        unit = n is not None and (m.group(2) or ("px" if n == 0 else None))
         if unit not in _SPACING_UNITS:
             return None
         factor, symbol = _SPACING_UNITS[unit]
-        out.append((float(m.group(1)) * factor, symbol))
+        out.append((n * factor, symbol))
     return tuple(out * 2)[:2] if len(out) in (1, 2) else None
 
 
@@ -4208,9 +4214,8 @@ def _css_border(css):
         kind = str(kind or "none").lower()
         if kind in ("none", "hidden") or _is_transparent(colour):
             continue
-        try:
-            pt = float(width)
-        except (TypeError, ValueError):
+        pt = _number(width)  # None past MAX_NUMBER, or NaN (#867)
+        if pt is None:
             px = _BORDER_KEYWORD_PX.get(str(width or "").lower())
             if px is None:
                 continue
