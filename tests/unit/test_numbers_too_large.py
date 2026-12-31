@@ -178,7 +178,11 @@ def test_a_table_width_that_is_zero_written_is_no_width(width):
     assert got == _gen._padding_values({"left": 1.0, "right": 1.0}, None)
 
 
-def test_a_small_table_width_still_divides_the_padding():
+@pytest.mark.parametrize(
+    "width, pct", [(0.001, "312500"), (0.0005, "625000"), (0.0007, "446428.571")]
+)
+def test_a_small_table_width_still_divides_the_padding(width, pct):
+    # 0.0005 rounds to 0.001 at 3 places, so it is a width (QA, PR #873).
     with _scale.page_width(_scale.HORIZONTAL_PT):
-        got = _gen._padding_values({"left": 1.0}, 0.001)
-    assert got["$53"]["$307"] == Decimal("312500")
+        got = _gen._padding_values({"left": 1.0}, width)
+    assert got["$53"]["$307"] == Decimal(pct)
