@@ -2366,7 +2366,9 @@ def _padding_values(padding, table_width):
     horizontally."""
     from decimal import ROUND_HALF_UP, Decimal
 
-    frac = (table_width / 100.0) if table_width else 1.0
+    # A width that is 0 at 3 places is none, as 0% is: 1em / 1e-30% needed
+    # more than 28 digits to round (#872).
+    frac = (table_width / 100.0) if table_width and round(table_width, 3) else 1.0
     keys = {"top": "$52", "right": "$55", "bottom": "$54", "left": "$53"}
     out = {}
     for side, value in padding.items():

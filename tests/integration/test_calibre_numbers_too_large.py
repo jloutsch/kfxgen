@@ -33,6 +33,7 @@ pytestmark = [pytest.mark.slow, pytest.mark.integration]
 
 HUGE = "9" * 400  # infinite as a float
 BIG = "1" + "0" * 308  # finite, overflows when multiplied
+TINY = "0." + "0" * 29 + "1"  # 1e-30: the cell padding is divided by it (#872)
 CASES = {
     "font-size": f'<p style="font-size:{HUGE}%">N1 words.</p>',
     "line-height": f'<p style="line-height:{HUGE}em">N1 words.</p>',
@@ -50,6 +51,13 @@ CASES = {
     # Failed rounding, not the writer.
     "box-padding-left": f'<div style="border:1px solid;font-size:2em;padding-left:{BIG}em">N1 box.</div>',
     "border-spacing": f'<table style="border-spacing:{HUGE}em"><tr><td>N1 a</td><td>b</td></tr></table>',
+    # Deckle's (#872): too small, not too large.
+    "tiny-table-width": (
+        f'<table width="{TINY}%"><tr><td style="padding-left:1em">N1 a</td><td>b</td></tr></table>'
+    ),
+    "tiny-table-css-width": (
+        f'<table style="width:{TINY}%"><tr><td style="padding-right:1em">N1 a</td><td>b</td></tr></table>'
+    ),
 }
 
 

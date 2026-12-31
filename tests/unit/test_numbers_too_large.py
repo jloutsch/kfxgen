@@ -16,6 +16,7 @@ from lxml import etree
 from kfxgen import converter as _conv
 from kfxgen import inline_style as _style
 from kfxgen import native_generator as _gen
+from kfxgen import page_scale as _scale
 from kfxgen.kfxlib_minimal.ion import IonAnnotation, IonStruct, IS
 
 pytestmark = pytest.mark.unit
@@ -167,3 +168,17 @@ def test_the_generator_writes_a_book_past_any_reader(tmp_path, caplog, key, drop
         )
     assert out.exists()
     assert f"left out {dropped} infinite or NaN numbers" in caplog.text
+
+
+@pytest.mark.parametrize("width", [1e-30, 3e-23, 0.0004])
+def test_a_table_width_that_is_zero_written_is_no_width(width):
+    # 3.125 / 1e-32 needed more than 28 digits to round (#872).
+    with _scale.page_width(_scale.HORIZONTAL_PT):
+        got = _gen._padding_values({"left": 1.0, "right": 1.0}, width)
+    assert got == _gen._padding_values({"left": 1.0, "right": 1.0}, None)
+
+
+def test_a_small_table_width_still_divides_the_padding():
+    with _scale.page_width(_scale.HORIZONTAL_PT):
+        got = _gen._padding_values({"left": 1.0}, 0.001)
+    assert got["$53"]["$307"] == Decimal("312500")
