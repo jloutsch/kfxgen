@@ -186,3 +186,21 @@ def test_a_small_table_width_still_divides_the_padding(width, pct):
     with _scale.page_width(_scale.HORIZONTAL_PT):
         got = _gen._padding_values({"left": 1.0}, width)
     assert got["$53"]["$307"] == Decimal(pct)
+
+
+@pytest.mark.parametrize("text", ["9" * 20, "9" * 400, OVER, "-" + OVER])
+def test_a_list_number_past_the_cap_is_none(text):
+    # A 20-digit start was written as an int kfxlib can't read back (#869).
+    assert _conv._parse_int(text) is None
+
+
+@pytest.mark.parametrize("text, n", [("1000000000", 10**9), ("-1000000000", -(10**9))])
+def test_a_list_number_at_the_cap_reads(text, n):
+    assert _conv._parse_int(text) == n
+
+
+def test_a_list_number_past_the_cap_counts_as_absent():
+    ol = etree.fromstring(
+        f'<ol start="{"9" * 20}"><li>a</li><li value="{"9" * 20}">b</li><li>c</li></ol>'
+    )
+    assert list(_conv._list_ordinals(ol).values()) == [1, 2, 3]

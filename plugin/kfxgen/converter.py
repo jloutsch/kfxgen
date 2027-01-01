@@ -90,6 +90,7 @@ from .inline_style import (
     with_run_margin,
     without_negative_opening_margin,
     number as _number,
+    MAX_NUMBER,
     ex_as_em,
 )
 from .math_draw import draw as draw_math
@@ -5611,9 +5612,11 @@ def _format_ordinal(n, style):
 
 def _parse_int(value):
     try:
-        return int(str(value).strip())
+        n = int(str(value).strip())
     except (TypeError, ValueError):
         return None
+    # A 20-digit start was written as an int kfxlib can't read back (#869).
+    return n if abs(n) <= MAX_NUMBER else None
 
 
 def _list_ordinals(list_elem, style_resolver=None):
