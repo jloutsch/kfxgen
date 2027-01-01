@@ -28,6 +28,7 @@ from tests.integration.test_calibre_table_rows import (  # noqa: E402
     EBOOK_CONVERT,
     calibre,  # noqa: F401  (fixture)
 )
+from tests.integration.test_kfxlib_diff import upstream_kfxlib  # noqa: E402, F401
 
 pytestmark = [pytest.mark.slow, pytest.mark.integration]
 
@@ -78,3 +79,25 @@ def test_the_book_converts(calibre, name):  # noqa: F811
         str(s) for f in by_type(load_fragments(kfx), "$145") for s in val(f)["$146"]
     )
     assert "N1" in text and "N2 after." in text, f"calibre {version}"
+
+
+LONG = "9" * 20  # past 8 bytes, the most kfxlib reads for an int (#869)
+
+
+@pytest.mark.parametrize(
+    "html",
+    [
+        f'<ol start="{LONG}"><li>N1 item</li></ol>',
+        f'<ol><li>N1 a</li><li value="{LONG}">N1 b</li></ol>',
+    ],
+    ids=["start", "value"],
+)
+def test_a_huge_list_number_reads_back(calibre, upstream_kfxlib, html):  # noqa: F811
+    tmp, env, version = calibre
+    epub, kfx = tmp / "big869.epub", tmp / "big869.kfx"
+    _build(epub, [("N1", html), ("N2", "<p>N2 after.</p>")], "")
+    run = subprocess.run(
+        [EBOOK_CONVERT, str(epub), str(kfx)], env=env, capture_output=True, text=True
+    )
+    assert run.returncode == 0 and kfx.exists(), f"calibre {version}"
+    upstream_kfxlib(str(kfx)).decode_book()  # raised "length (9) > max (8)"
