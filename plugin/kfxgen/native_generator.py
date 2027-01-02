@@ -8131,7 +8131,8 @@ class NativeKFXGenerator:
             # A CSS px size as `$16` says it: against the main text size.
             if not px or not main_px:
                 return 1.0
-            return round(px / main_px, 4)
+            # Never 0: a 32px heading in a 1e6px book was divided by it (#870).
+            return round(px / main_px, 4) or 0.0001
 
         def _block_font_size(ch_idx, chunk):
             # A page kfxgen sizes keeps its size (a copyright page); any other

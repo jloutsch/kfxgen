@@ -14,6 +14,8 @@ local-only.
 
 import subprocess
 import sys
+import zipfile
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -101,3 +103,83 @@ def test_a_huge_list_number_reads_back(calibre, upstream_kfxlib, html):  # noqa:
     )
     assert run.returncode == 0 and kfx.exists(), f"calibre {version}"
     upstream_kfxlib(str(kfx)).decode_book()  # raised "length (9) > max (8)"
+
+
+def _page(style, body):
+    return (
+        '<?xml version="1.0" encoding="utf-8"?><!DOCTYPE html>'
+        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>p</title>'
+        f"<style>{style}</style></head><body>{body}</body></html>"
+    )
+
+
+def _two_page_book(path):
+    """QA's book on #870: a 1e6px root on the first page only, so the second
+    page's h1 is 32px against a 1e6px main text size. The main size is the
+    one with the most text: with one paragraph fewer here it was 16px."""
+    prose = "words that run on for a while so the paragraph has some length."
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("mimetype", "application/epub+zip", compress_type=zipfile.ZIP_STORED)
+        z.writestr(
+            "META-INF/container.xml",
+            '<?xml version="1.0"?><container version="1.0" '
+            'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+            '<rootfile full-path="content.opf" '
+            'media-type="application/oebps-package+xml"/></rootfiles></container>',
+        )
+        z.writestr(
+            "content.opf",
+            '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" '
+            'version="2.0" unique-identifier="i"><metadata '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>R870</dc:title>'
+            '<dc:identifier id="i">r870</dc:identifier><dc:language>en</dc:language>'
+            '</metadata><manifest><item id="c1" href="c1.xhtml" '
+            'media-type="application/xhtml+xml"/><item id="c2" href="c2.xhtml" '
+            'media-type="application/xhtml+xml"/><item id="ncx" href="toc.ncx" '
+            'media-type="application/x-dtbncx+xml"/></manifest><spine toc="ncx">'
+            '<itemref idref="c1"/><itemref idref="c2"/></spine></package>',
+        )
+        z.writestr(
+            "toc.ncx",
+            '<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" '
+            'version="2005-1"><head/><docTitle><text>r</text></docTitle><navMap>'
+            '<navPoint id="a" playOrder="1"><navLabel><text>One</text></navLabel>'
+            '<content src="c1.xhtml"/></navPoint><navPoint id="b" playOrder="2">'
+            '<navLabel><text>Two</text></navLabel><content src="c2.xhtml"/>'
+            "</navPoint></navMap></ncx>",
+        )
+        z.writestr(
+            "c1.xhtml",
+            _page(
+                "html { font-size: 1000000px } p.d { font-size: 2rem; margin-left: 3rem }",
+                f'<h1>One</h1><p class="d">N1 {prose}</p><p>N1b {prose}</p>'
+                f"<p>N1c {prose}</p>",
+            ),
+        )
+        z.writestr("c2.xhtml", _page("", f"<h1>Two</h1><p>N2 after {prose}</p>"))
+
+
+def test_a_small_heading_in_a_huge_main_size_converts(calibre):  # noqa: F811
+    # 32px / 1e6px rounded to a size of 0, and its space was divided by it (#870).
+    tmp, env, version = calibre
+    epub, kfx = tmp / "r870.epub", tmp / "r870.kfx"
+    _two_page_book(epub)
+    run = subprocess.run(
+        [EBOOK_CONVERT, str(epub), str(kfx)], env=env, capture_output=True, text=True
+    )
+    out = run.stdout + run.stderr
+    assert "Native KFX generation failed" not in out, (
+        f"calibre {version}: {out[-1500:]}"
+    )
+    assert run.returncode == 0 and kfx.exists(), f"calibre {version}: {out[-1500:]}"
+    text = " ".join(
+        str(s) for f in by_type(load_fragments(kfx), "$145") for s in val(f)["$146"]
+    )
+    assert "N1 words" in text and "N2 after" in text, f"calibre {version}"
+    # The smallest size 4 places write, not the main size.
+    sizes = {
+        val(f)["$16"]["$307"]
+        for f in by_type(load_fragments(kfx), "$157")
+        if "$16" in val(f)
+    }
+    assert Decimal("0.0001") in sizes, f"calibre {version}: {sizes}"
