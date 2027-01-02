@@ -11,6 +11,8 @@ tests/integration/test_calibre_numbers_too_large.py."""
 from decimal import Decimal
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from lxml import etree
 
 from kfxgen import converter as _conv
@@ -204,3 +206,64 @@ def test_a_list_number_past_the_cap_counts_as_absent():
         f'<ol start="{"9" * 20}"><li>a</li><li value="{"9" * 20}">b</li><li>c</li></ol>'
     )
     assert list(_conv._list_ordinals(ol).values()) == [1, 2, 3]
+
+
+DIGITS = 2**31 - 1  # the Oasis reads a decimal's digits as a 32-bit number (#406)
+
+
+def _digits(d):
+    return int("".join(map(str, d.as_tuple().digits)))
+
+
+@pytest.mark.parametrize(
+    "text, fitted",
+    [
+        ("62499999.9375", "62499999.9"),  # font-size: 999999999px (#871)
+        ("833333000.0", "833333000"),
+        ("312499999.6875", "312500000"),
+        ("0.30000000000000004", "0.300000000"),
+        ("2147483647.6", str(DIGITS)),
+        ("3124999996.875", str(DIGITS)),  # past the digits with no places left
+        ("8.09E+307", str(DIGITS)),
+        ("-8.09E+307", str(-DIGITS)),
+        ("-62499999.9375", "-62499999.9"),
+        ("1.234567890123E-12", "1.234567890E-12"),  # not 0 (9 places would be)
+    ],
+)
+def test_a_decimal_too_long_for_the_oasis_is_rounded_then_capped(text, fitted):
+    got = _gen._fit_digits(Decimal(text))
+    assert str(got) == fitted and _digits(got) <= DIGITS
+
+
+@pytest.mark.parametrize(
+    "text", ["0.5", "1.5", "-4474.5", "0.0001", "6.25E+7", "2147483647"]
+)
+def test_a_decimal_that_fits_is_kept(text):
+    d = Decimal(text)
+    assert _gen._fit_digits(d) is d
+
+
+@given(st.decimals(allow_nan=False, allow_infinity=False))
+def test_every_fitted_decimal_fits(d):
+    got = _gen._fit_digits(d)
+    assert _digits(got) <= DIGITS and got.as_tuple().exponent <= max(
+        0, d.as_tuple().exponent
+    )
+
+
+def test_the_last_check_fits_each_long_decimal(caplog):
+    style = IonStruct(
+        IS("$16"),
+        _length("62499999.9375"),
+        IS("$49"),
+        _length("1.5"),
+        IS("$98"),
+        [Decimal("8.09E+307"), Decimal("2")],
+    )
+    fragments = [IonAnnotation([IS("$157")], style)]
+    with caplog.at_level("WARNING", logger=_gen.__name__):
+        _gen._drop_unwritable_numbers(fragments)
+    assert "rounded 2 numbers too long for the Oasis" in caplog.text
+    assert style[IS("$16")][IS("$307")] == Decimal("62499999.9")
+    assert style[IS("$49")][IS("$307")] == Decimal("1.5")
+    assert style[IS("$98")] == [Decimal(DIGITS), Decimal("2")]
