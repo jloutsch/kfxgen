@@ -167,10 +167,16 @@ _MAX_DIGITS = 2**31 - 1
 
 def _fit_digits(d):
     """`d` if it and its digits fit `_MAX_DIGITS`, else rounded to the most
-    places that fit (10 digits at most, so a tiny value isn't 0), else capped at ±`_MAX_DIGITS` (#871). A larger value
-    fits with an exponent, which no Kindle has been checked with."""
+    places that fit (10 digits at most, so a tiny value isn't 0), else capped
+    at ±`_MAX_DIGITS` (#871). A larger value fits with an exponent, which no
+    Kindle has been checked with."""
     t = d.as_tuple()
-    if abs(d) <= _MAX_DIGITS and int("".join(map(str, t.digits))) <= _MAX_DIGITS:
+    # The length first: int() refuses a string past 4,300 digits.
+    if (
+        abs(d) <= _MAX_DIGITS
+        and len(t.digits) <= 10
+        and int("".join(map(str, t.digits))) <= _MAX_DIGITS
+    ):
         return d
     if abs(d) <= _MAX_DIGITS:
         for places in range(min(-t.exponent, 9 - d.adjusted()), -1, -1):

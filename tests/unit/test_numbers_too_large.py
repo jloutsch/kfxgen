@@ -225,6 +225,7 @@ def _digits(d):
         ("2147483647.6", str(DIGITS)),
         ("3124999996.875", str(DIGITS)),  # past the digits with no places left
         ("8.09E+307", str(DIGITS)),
+        ("0.21474836474", "0.2147483647"),  # exactly the most digits (QA on #876)
         ("-8.09E+307", str(-DIGITS)),
         ("-62499999.9375", "-62499999.9"),
         ("1.234567890123E-12", "1.234567890E-12"),  # not 0 (9 places would be)
@@ -267,3 +268,18 @@ def test_the_last_check_fits_each_long_decimal(caplog):
     assert style[IS("$16")][IS("$307")] == Decimal("62499999.9")
     assert style[IS("$49")][IS("$307")] == Decimal("1.5")
     assert style[IS("$98")] == [Decimal(DIGITS), Decimal("2")]
+
+
+@pytest.mark.parametrize("bad", ["NaN", "Infinity"])
+def test_the_last_check_leaves_a_bare_unwritable_number_in_a_list(bad):
+    # Not fitted: NaN would raise, Infinity would become 2147483647 (QA on #876).
+    items = [Decimal(bad), Decimal("2")]
+    _gen._drop_unwritable_numbers(
+        [IonAnnotation([IS("$157")], IonStruct(IS("$98"), items))]
+    )
+    assert str(items[0]) == bad and items[1] == 2
+
+
+def test_a_decimal_of_thousands_of_digits_is_fitted():
+    # int() refuses a string past 4,300 digits (QA on #876).
+    assert _gen._fit_digits(Decimal("0." + "1" * 4400)) == Decimal("0.1111111111")

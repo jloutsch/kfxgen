@@ -190,11 +190,15 @@ MATH = 'xmlns="http://www.w3.org/1998/Math/MathML"'
 
 
 def _on_each(decl):
-    # QA's probe shape on #871: on a p, a span, a div and a td.
+    # QA's probe shape on #871: on a p, a span, a div and a td, then body
+    # text, so the main size is an ordinary one and not the huge one.
+    prose = (
+        "<p>N1 body words that run on for a while so the book has more text here.</p>"
+    )
     return (
         f'<p style="{decl}">N1 p</p><p>N1 a <span style="{decl}">span</span></p>'
         f'<div style="{decl}">N1 div</div>'
-        f'<table><tr><td style="{decl}">N1 td</td><td>b</td></tr></table>'
+        f'<table><tr><td style="{decl}">N1 td</td><td>b</td></tr></table>' + prose * 8
     )
 
 
@@ -211,6 +215,8 @@ LONG_DECIMALS = {
     "border-left": _on_each(f"border-left:{UNDER}em solid black"),
     "margin-big": _on_each(f"margin-left:{BIG}px"),
     "width-big": _on_each(f"width:{BIG}px"),
+    # An ordinary size with 11 digits: copied through on main (QA on #876).
+    "long-digits": _on_each("margin-left:1.2345678912em;text-indent:1.2345678912em"),
     "math": (
         f'<p>N1 <math {MATH}><mi>x</mi><mspace width="{UNDER}em"/><mi>y</mi></math> '
         f'<math {MATH}><mfrac linethickness="{UNDER}"><mi>a</mi><mi>b</mi></mfrac></math> '
