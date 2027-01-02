@@ -160,14 +160,49 @@ def _unwritable(value):
     return isinstance(value, IonDecimal) and not value.is_finite()
 
 
+#: The most a decimal's digits can be: the Oasis reads them as a 32-bit
+#: number, and 4474.500000 drew at 179.5 (#406).
+_MAX_DIGITS = 2**31 - 1
+
+
+def _fit_digits(d):
+    """`d` if it and its digits fit `_MAX_DIGITS`, else rounded to the most
+    places that fit (10 digits at most, so a tiny value isn't 0), else capped
+    at ±`_MAX_DIGITS` (#871). A larger value fits with an exponent, which no
+    Kindle has been checked with."""
+    t = d.as_tuple()
+    # The length first: int() refuses a string past 4,300 digits.
+    if (
+        abs(d) <= _MAX_DIGITS
+        and len(t.digits) <= 10
+        and int("".join(map(str, t.digits))) <= _MAX_DIGITS
+    ):
+        return d
+    if abs(d) <= _MAX_DIGITS:
+        for places in range(min(-t.exponent, 9 - d.adjusted()), -1, -1):
+            q = d.quantize(IonDecimal(10) ** -places)
+            if abs(q.scaleb(places)) <= _MAX_DIGITS:
+                return q
+    return IonDecimal(_MAX_DIGITS).copy_sign(d)
+
+
 def _drop_unwritable_numbers(fragments):
-    """Remove each struct entry whose number Ion can't write, log how many,
-    and return `fragments`. One raised in the writer and failed the whole book
-    (#867); the CSS readers cap numbers first, so this only catches what gets
-    past them.
-    shortcut: a bare one in a list is left, as dropping it would move the
-    items after it; none has been seen."""
-    dropped = 0
+    """Remove each struct entry whose number Ion can't write, fit each
+    decimal too long for the Oasis (#871), log how many, and return
+    `fragments`. One raised in the writer and failed the whole book (#867);
+    the CSS readers cap numbers first, so this only catches what gets past
+    them.
+    shortcut: a bare unwritable one in a list is left, as dropping it would
+    move the items after it; none has been seen."""
+    dropped = fitted = 0
+
+    def fit(item):
+        nonlocal fitted
+        if not isinstance(item, IonDecimal) or not item.is_finite():
+            return item
+        new = _fit_digits(item)
+        fitted += new is not item
+        return new
 
     def walk(value):
         nonlocal dropped
@@ -177,16 +212,20 @@ def _drop_unwritable_numbers(fragments):
             for key in [k for k, item in value.items() if _unwritable(item)]:
                 del value[key]
                 dropped += 1
-            for item in value.values():
+            for key, item in value.items():
+                value[key] = fit(item)
                 walk(item)
         elif isinstance(value, list):
-            for item in value:
+            for i, item in enumerate(value):
+                value[i] = fit(item)
                 walk(item)
 
     for fragment in fragments:
         walk(fragment)
     if dropped:
         _log.warning("kfxgen: left out %d infinite or NaN numbers (#867)", dropped)
+    if fitted:
+        _log.warning("kfxgen: rounded %d numbers too long for the Oasis (#871)", fitted)
     return fragments
 
 

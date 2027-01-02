@@ -183,3 +183,85 @@ def test_a_small_heading_in_a_huge_main_size_converts(calibre):  # noqa: F811
         if "$16" in val(f)
     }
     assert Decimal("0.0001") in sizes, f"calibre {version}: {sizes}"
+
+
+UNDER = "999999999"  # just under MAX_NUMBER (1e9)
+MATH = 'xmlns="http://www.w3.org/1998/Math/MathML"'
+
+
+def _on_each(decl):
+    # QA's probe shape on #871: on a p, a span, a div and a td, then body
+    # text, so the main size is an ordinary one and not the huge one.
+    prose = (
+        "<p>N1 body words that run on for a while so the book has more text here.</p>"
+    )
+    return (
+        f'<p style="{decl}">N1 p</p><p>N1 a <span style="{decl}">span</span></p>'
+        f'<div style="{decl}">N1 div</div>'
+        f'<table><tr><td style="{decl}">N1 td</td><td>b</td></tr></table>' + prose * 8
+    )
+
+
+def _nested(depth):
+    return '<div style="font-size:2em">' * depth + "N1 deep" + "</div>" * depth
+
+
+LONG_DECIMALS = {
+    "font-size-px": _on_each(f"font-size:{UNDER}px"),
+    "font-size-em": _on_each(f"font-size:{UNDER}em"),
+    "line-height": _on_each(f"line-height:{UNDER}"),
+    "line-height-em": _on_each(f"line-height:{UNDER}em"),
+    "padding-left": _on_each(f"padding-left:{UNDER}em"),
+    "border-left": _on_each(f"border-left:{UNDER}em solid black"),
+    "margin-big": _on_each(f"margin-left:{BIG}px"),
+    "width-big": _on_each(f"width:{BIG}px"),
+    # An ordinary size with 11 digits: copied through on main (QA on #876).
+    "long-digits": _on_each("margin-left:1.2345678912em;text-indent:1.2345678912em"),
+    "math": (
+        f'<p>N1 <math {MATH}><mi>x</mi><mspace width="{UNDER}em"/><mi>y</mi></math> '
+        f'<math {MATH}><mfrac linethickness="{UNDER}"><mi>a</mi><mi>b</mi></mfrac></math> '
+        f'<math {MATH}><mpadded width="+{UNDER}em"><mi>z</mi></mpadded></math></p>'
+    ),
+    "table-attributes": (
+        f'<table cellspacing="{BIG}" cellpadding="{BIG}" border="{BIG}" width="{BIG}">'
+        f'<tr><td width="{BIG}" height="{BIG}">N1 a</td><td>b</td></tr></table>'
+    ),
+    "hr-attributes": f'<p>N1 rule</p><hr width="{BIG}" size="{BIG}"/>',
+    "nested-2em": _nested(50),
+}
+
+
+def _largest_digits(node, best=0):
+    if isinstance(node, Decimal):
+        return max(best, int("".join(map(str, node.as_tuple().digits)) or 0))
+    if hasattr(node, "value") and not isinstance(node, (dict, list)):
+        return _largest_digits(node.value, best)
+    for item in (
+        node.values()
+        if isinstance(node, dict)
+        else node
+        if isinstance(node, list)
+        else ()
+    ):
+        best = _largest_digits(item, best)
+    return best
+
+
+@pytest.mark.parametrize("name", list(LONG_DECIMALS))
+def test_every_decimal_fits_the_oasis(calibre, upstream_kfxlib, name):  # noqa: F811
+    # The Oasis reads a decimal's digits as a 32-bit number (#406); QA's
+    # probes on #871 wrote up to 28 digits.
+    tmp, env, version = calibre
+    epub, kfx = tmp / f"long871-{name}.epub", tmp / f"long871-{name}.kfx"
+    _build(epub, [("N1", LONG_DECIMALS[name]), ("N2", "<p>N2 after.</p>")], "")
+    run = subprocess.run(
+        [EBOOK_CONVERT, str(epub), str(kfx)], env=env, capture_output=True, text=True
+    )
+    out = run.stdout + run.stderr
+    assert "Native KFX generation failed" not in out, (
+        f"calibre {version}: {out[-1500:]}"
+    )
+    assert run.returncode == 0 and kfx.exists(), f"calibre {version}: {out[-1500:]}"
+    digits = max(_largest_digits(f.value) for f in load_fragments(kfx))
+    assert digits < 2**31, f"calibre {version}: {name} wrote digits {digits:,}"
+    upstream_kfxlib(str(kfx)).decode_book()
